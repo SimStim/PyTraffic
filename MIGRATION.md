@@ -239,3 +239,34 @@ Details worth recording:
 - `hint`/demo stay disabled until M4; the corresponding menu entries
   are insensitive, mirroring the original behaviour without `_hint.so`.
 
+## M3 addendum: sound via pygame.mixer (2026-12)
+
+The `_sdl_mixer.so` binding and the `sdl_mixer.py`/`music.py` pair
+(including their circular import, which was deliberately not ported) are
+deleted.  What replaced what:
+
+| sdl_mixer era                                     | now                                        |
+| ------------------------------------------------- | ------------------------------------------ |
+| `_sdl_mixer.SDL_Init/Mix_OpenAudio`               | `pygame.mixer.init(frequency=44100, buffer=4096)`; `pygame.mixer.quit()` first to drop the mixer auto-started by `pygame.init()` so the frequency and the `SDL_AUDIODRIVER` from `SoundData.do_os_stuff()` take effect |
+| `_sdl_mixer.Mix_LoadWAV`/`Mix_PlayChannel` (via `sdl_mixer.Sound`) | `pygame.mixer.Sound` (same `sound_cache` factory call, unchanged) |
+| `_sdl_mixer.Mix_LoadMUS/Mix_PlayMusic/...` (via `music.py`) | `pygame.mixer.music.load/play/stop/get_busy` (same attribute chain `sound_server.mixer.music`, unchanged in `music_server`) |
+| extension support probing via `sound_test/*`      | unchanged logic; pygame loads OGG chunks, so `.ogg` probes True |
+
+- `music/Ranger_Song.s3m` was converted to OGG with
+  `ffmpeg -c:a libvorbis` (its libopenmpt demuxer reads S3M); the
+  4:30 track ships as `music/Ranger_Song.ogg` and
+  `config.db` `default_playlist` now points at it.  The original
+  `.s3m` and its COPYRIGHT moved to `docs/music/` for provenance
+  (pygame wheels cannot play S3M); attribution note added to
+  `music/README.README`.
+- `sound_data.py`: the SDL 1.2 era driver list (oss/alsa/artsc/esd) was
+  modernized to what SDL 2 accepts — Default / PulseAudio / Alsa / OSS
+  (`dsp`).  Save files still naming the dropped Arsd/Esd entries
+  degrade to no `SDL_AUDIODRIVER` (Default).
+- Latent original bug fixed while wiring: `SoundServer.__last_error`
+  only existed on the mixer-failure path, so `last_error()` raised
+  `AttributeError` whenever sound *worked*.  It is now initialized to
+  `''` in the constructor.
+- No game.py changes needed: the sound menu is built from
+  `SoundData.sound_data` and the SoundServer API is unchanged.
+

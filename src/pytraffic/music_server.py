@@ -19,12 +19,11 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-## pygame rewrite (M2): the gobject.GObject property/signal machinery
-## is replaced by a plain object with a connect() registry.  The
-## service boundary is unchanged: MusicServer takes the SoundServer
-## instance as a constructor argument and talks to it through
-## sound_works() and its mixer.  (The mixer itself is still the
-## _sdl_mixer binding until M3 replaces it with pygame.mixer.)
+## pygame rewrite (M2, sound wired in M3): the gobject.GObject
+## property/signal machinery is replaced by a plain object with a
+## connect() registry.  The service boundary is unchanged: MusicServer
+## takes the SoundServer instance as a constructor argument and talks
+## to it through sound_works() and its mixer (pygame.mixer since M3).
 
 from . import timer as Timer, chooser as Chooser
 from . import misc as Misc

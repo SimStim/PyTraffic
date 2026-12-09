@@ -24,6 +24,10 @@ import os
 sound_data=[]
 
 # We assume that on Windows everything "just works" :-)
+#
+# M3: the ids are used as SDL_AUDIODRIVER values by SDL2; the SDL 1.2
+# era Arsd/Esd entries (artsc/esd daemons) are gone, OSS is called
+# "dsp" in SDL2.
 
 if os.name=='nt':
     sound_data=None
@@ -37,9 +41,9 @@ else:
     'menu_item' : None
     },
     {
-    'id' : 'OSS',
-    'env' : 'oss',
-    'menu_label' : 'OSS',
+    'id' : 'PulseAudio',
+    'env' : 'pulseaudio',
+    'menu_label' : 'PulseAudio',
     'action' : None,
     'menu_item' : None
     },
@@ -51,16 +55,9 @@ else:
     'menu_item' : None
     },
     {
-    'id' : 'Artsd',
-    'env' : 'artsc',
-    'menu_label' : 'Artsd',
-    'action' : None,
-    'menu_item' : None
-    },
-    {
-    'id' : 'Esd',
-    'env' : 'esd',
-    'menu_label' : 'Esd',
+    'id' : 'OSS',
+    'env' : 'dsp',
+    'menu_label' : 'OSS',
     'action' : None,
     'menu_item' : None
     }

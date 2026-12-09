@@ -19,7 +19,15 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
+## pygame rewrite (M3): the _sdl_mixer.so C extension binding is
+## replaced by pygame.mixer / pygame.mixer.music (SDL2).  The public
+## behaviour is unchanged: init(frequency=44100), Sound(file).play(),
+## music.load/play/stop/get_busy and the sound_test based extension
+## support probing.  The old sdl_mixer.py/music.py pair (and its
+## circular import) is gone.
+
 import os
+import pygame
 from . import misc as Misc
 from . import theme_engine as ThemeEngine
 from . import sound_data as SoundData
@@ -38,6 +46,7 @@ class SoundServer:
 
     def __init__(self,theme_engine):
         self.__sound_output_explicitly_set=0
+        self.__last_error=''
         self.theme_engine=theme_engine
 
     def last_error(self):
@@ -121,9 +130,14 @@ class SoundServer:
         self.__sound_works=0
         self.__sound_enabled=0
         try:
-            from . import sdl_mixer as mixer
+            import pygame.mixer as mixer
+# pygame.init() (called by Game.__init__) may already have started the
+# mixer with default settings; restart it so that our frequency and the
+# SDL_AUDIODRIVER selected above take effect.
+            if mixer.get_init():
+                mixer.quit()
+            mixer.init(frequency=44100,buffer=4096)
             self.mixer=mixer
-            self.mixer.init(frequency=44100)
             self.init_supported()
             if self.is_supported(np('sound_test/tone.ogg')):
                 self.__sound_works=1

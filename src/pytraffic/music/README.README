@@ -6,3 +6,9 @@ issues).
 
 Filenames with extensions .COPYRIGHT or .README are ignored.
 
+The default track is Ranger_Song.ogg, an OGG conversion of
+Ranger_Song.s3m by Carl Larsson (aka Nightbeat), distributed
+under the GNU GPL by permission of the author -- see
+docs/music/Ranger_Song.COPYRIGHT. The original .s3m file is
+kept in docs/music/ for provenance; pygame wheels cannot play
+the S3M format directly.
