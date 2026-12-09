@@ -350,7 +350,8 @@ def accel_name(accel):
         elif token=="shift":
             name+="Shift+"
         elif token:
-            name+=token
+# keypad names etc. are conventionally upper case ("F11")
+            name+=token.upper()
     return name
 
 
@@ -497,7 +498,12 @@ class MenuBar(Widget):
         w=140
         for c in children:
             if c.kind!="separator":
-                w=max(w,self.font_obj.size(c.label)[0]+40+14*c.indent)
+                row=self.font_obj.size(c.label)[0]+40+14*c.indent
+# leave room for the keyboard-shortcut hint drawn on the right
+                name=accel_name(c.accel)
+                if name:
+                    row+=self.font_obj.size(name)[0]+16
+                w=max(w,row)
         return w
 
     def menu_rect(self):

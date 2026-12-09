@@ -39,6 +39,11 @@ change the size of all UI text (menus, toolbar, status bar, dialogs).
 The default is `2.0` (the 2005-era pixel sizes are tiny on HiDPI
 screens); valid range 0.5–4.0.
 
+The game window is freely resizable (it never shrinks below the size
+that fits the board and the menus), the View menu offers Maximize and
+Fullscreen (also F11), and the File menu's Statistics entry toggles
+the statistics panel.
+
 All game data (themes, level database, music, docs) ships inside the
 `pytraffic` package and is resolved through `importlib.resources` —
 there is no data directory to configure.

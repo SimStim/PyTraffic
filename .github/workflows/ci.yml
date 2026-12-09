@@ -10,6 +10,9 @@
 
 name: CI
 
+# Run titles default to the commit message; pin it to something stable.
+run-name: Headless CI smoke test
+
 on:
   push:
   pull_request:

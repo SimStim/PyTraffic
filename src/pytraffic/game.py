@@ -130,8 +130,9 @@ class Game:
         except pygame.error:
             pass
         # provisional size; the exact size follows from the theme's
-        # background once the board is set up (see resize_window)
-        self.window=pygame.display.set_mode((700,560))
+        # background once the board is set up (see resize_window).
+        # RESIZABLE: the user may resize/maximize the window freely.
+        self.window=pygame.display.set_mode((700,560),pygame.RESIZABLE)
         sound_menu=self.construct_sound_menu()
         self.theme_engine=ThemeEngine.ThemeEngine()
         self.create_theme_data()
@@ -165,7 +166,10 @@ class Game:
             ("/Settings/_Music",None,self.setmusic,0,"<CheckItem>"),
              ("/Settings/_Choose Music",None,self.choosemusic,0,None))\
             + sound_menu +\
-            (("/_Help",None,None,0,"<Branch>"),
+            (("/_View",None,None,0,"<Branch>"),
+            ("/View/_Maximize",None,self.maximize,0,None),
+            ("/View/_Fullscreen","<f11>",self.toggle_fullscreen,0,None),
+            ("/_Help",None,None,0,"<Branch>"),
             ("/Help/H_int","<alt>I",self.hint,0,None),
             ("/Help/_Demo","<control>D",self.setdemomode,0,"<CheckItem>"),
             ("/Help/_Show readme",None,self.readme,0,None),
@@ -408,7 +412,10 @@ class Game:
 
     def show_statistics(self,*args):
         if self.callbacks_enabled:
-            self.statisticsdialog.show()
+            if self.statisticsdialog.visible:
+                self.statisticsdialog.hide()
+            else:
+                self.statisticsdialog.show()
             self.updateGUI()
 
     def setwarningsmode(self,action,menu):
@@ -443,6 +450,31 @@ class Game:
                 self.music_server.set_playing(1)
             else:
                 self.music_server.set_playing(0)
+
+    # --------------------------------------------------------- window
+
+    def _sdl_window(self):
+        try:
+            from pygame._sdl2.video import Window
+            return Window.from_display_module()
+        except Exception:
+            return None
+
+    def maximize(self,*args):
+        window=self._sdl_window()
+        if window is not None:
+            try:
+                window.maximize()
+            except pygame.error:
+                pass
+        self.dirty=1
+
+    def toggle_fullscreen(self,*args):
+        try:
+            pygame.display.toggle_fullscreen()
+        except pygame.error:
+            pass
+        self.dirty=1
 
     def no_files_loaded(self,*arg):
             CondMessageBox.showwarning(
@@ -828,7 +860,16 @@ PyTraffic reported: """+ShowHTML.last_error(),
             self.pump()
 
     def canvas_origin(self):
-        return (0,self.menubar.top_height()+self.toolbar.rect.h)
+        x,y=0,self.menubar.top_height()+self.toolbar.rect.h
+        window_w,window_h=self.window.get_size()
+        arena_w,arena_h=self.arena.size
+# centre the canvas in the space the chrome leaves over
+        if arena_w<window_w:
+            x=(window_w-arena_w)//2
+        spare=window_h-y-self.statusbar.height()
+        if arena_h<spare:
+            y+=(spare-arena_h)//2
+        return (x,y)
 
     def resize_window(self):
         canvas_w,canvas_h=self.arena.size
@@ -836,10 +877,23 @@ PyTraffic reported: """+ShowHTML.last_error(),
         width=max(canvas_w,toolbar_min,self.statusbar.min_width(),340)
         height=(self.menubar.top_height()+self.toolbar.rect.h+
                 canvas_h+self.statusbar.height())
-        if (width,height)!=tuple(self.window.get_size()):
-            self.window=pygame.display.set_mode((width,height))
-        self.toolbar.layout(0,self.menubar.top_height(),width)
-        self.menubar.max_menu_height=height-self.menubar.top_height()-8
+# the window is freely resizable (RESIZABLE); grow it when the board
+# or the chrome need more room, never shrink -- the user's resize wins
+        current=pygame.display.get_surface().get_size()
+        wanted=(max(width,current[0]),max(height,current[1]))
+        if wanted!=current:
+            self.window=pygame.display.set_mode(wanted,pygame.RESIZABLE)
+# and SDL refuses to shrink it below board + menus in the first place
+        window=self._sdl_window()
+        if window is not None:
+            try:
+                window.minimum_size=(width,height)
+            except (pygame.error,AttributeError):
+                pass
+        self.toolbar.layout(0,self.menubar.top_height(),
+                            self.window.get_width())
+        self.menubar.max_menu_height=(self.window.get_height()-
+                                      self.menubar.top_height()-8)
         self.dirty=1
 
     def _in_canvas(self,pos):
@@ -940,6 +994,13 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 self.menubar.close()
                 self.dirty=1
         elif event.type==pygame.MOUSEBUTTONUP:
+            if self.statisticsdialog.visible and \
+               self.statisticsdialog.rect.collidepoint(event.pos):
+# the panel's Close button needs both the press and the release,
+# otherwise it never fires (and could stay pressed)
+                self.statisticsdialog.handle_event(event)
+                self.dirty=1
+                return
             if self.toolbar.handle_event(event):
                 self.dirty=1
                 return
@@ -969,7 +1030,14 @@ PyTraffic reported: """+ShowHTML.last_error(),
         mods=event.mod
         if key==pygame.K_ESCAPE and \
            not(mods & (pygame.KMOD_CTRL|pygame.KMOD_ALT)):
-            self.stop_demo_key()
+            if self.statisticsdialog.visible:
+                self.statisticsdialog.hide()
+            else:
+                self.stop_demo_key()
+            self.dirty=1
+            return
+        if key==pygame.K_F11 and not mods:
+            self.toggle_fullscreen()
             return
         if mods & pygame.KMOD_CTRL:
             if key==pygame.K_n:
@@ -1007,16 +1075,18 @@ PyTraffic reported: """+ShowHTML.last_error(),
         width=window.get_width()
         self.menubar.rect.w=width
         self.toolbar.layout(0,self.menubar.top_height(),width)
+        self.menubar.max_menu_height=(window.get_height()-
+                                      self.menubar.top_height()-8)
         window.fill(widgets.WIDGET_BG)
         self.arena.draw()
         window.blit(self.arena.surface,self.canvas_origin())
-        # the menubar, toolbar and status bar are drawn over the canvas
-        # strip (an open menu reaches into it)
-        self.menubar.draw(window,pygame.mouse.get_pos())
+        # the chrome is drawn before the menu bar so that an open
+        # dropdown overlays it instead of being clipped by it
         self.toolbar.draw(window,pygame.mouse.get_pos())
         statusbar_y=window.get_height()-self.statusbar.height()
         self.statusbar.draw(window,0,statusbar_y,
                             width=window.get_width())
+        self.menubar.draw(window,pygame.mouse.get_pos())
         if self.statisticsdialog.visible:
             self.statisticsdialog.draw(window)
         if self.modal_stack:

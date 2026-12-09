@@ -461,7 +461,7 @@ Details worth recording:
   when the files are missing.  The theme-existence check in the smoke
   test therefore only requires background + car images.
 
-## Post-M5 fixes (2026-12, first play-testing feedback)
+## Post-M5 fixes (2026-12, play-testing feedback)
 
 ### Board became unresponsive to dragging
 
@@ -498,6 +498,60 @@ stale width, never set anywhere — so the bar always laid out at width
 0: cells packed at minimum width, empty cell at negative width, and
 `SmartLabel` clipping nothing.  `Game.redraw` now passes the window
 width to `BottomBar.draw(..., width=...)`.
+
+### Statistics panel could never be closed
+
+Reported: after opening the statistics the panel stayed forever (and
+reappeared after a restart).  Three defects conspired:
+
+- `Game.show_statistics` only ever *showed* the panel; the menu entry
+  and Alt+T now **toggle**.
+- The panel's Close button never received its `MOUSEBUTTONUP` (the
+  game's UP branch did not route to the panel), so it could not fire;
+  the UP is now delivered to the panel like the press was.
+- ESC went to `stop_demo_key` even with the panel visible; now ESC
+  hides the panel first.
+
+`save_bag` persisting `_visible` (restore on restart) is the original
+design and now harmless, since the panel can actually be closed.
+
+### Menus: shortcut hints overlapped, dropdowns clipped
+
+- `MenuBar._column_width` ignored the accelerator hint drawn on the
+  right of every row ("Ctrl+N" under the label) — the hint width is
+  now part of the column width.
+- The dropdown was *clipped* by the toolbar and the status bar,
+  because `redraw` painted the dropdown (from `menubar.draw`) first
+  and the toolbar/status bar over it.  Draw order reversed: the
+  toolbar and status bar are drawn before the menu bar, so an open
+  dropdown overlays them; `max_menu_height` is refreshed on every
+  redraw instead of only in `resize_window`, so the column split
+  always knows the true available height.
+
+### Window: resizable, with minimum size, maximize/fullscreen
+
+- The window is created with `pygame.RESIZABLE` (it previously was a
+  fixed-size surface), and `resize_window` now only *grows* the
+  window to fit the board and the chrome — it no longer snaps back
+  after the user resized.
+- SDL enforces a minimum window size (board + menus + status bar)
+  through the `_sdl2` `Window.minimum_size`, so the window can never
+  shrink below a playable layout.
+- The canvas **centres** in the space the chrome leaves over
+  (`Game.canvas_origin`), so a larger window looks intentional.
+- New **View menu** with `Maximize` and `Fullscreen` (`<f11>`, plus a
+  real F11 key handler; `accel_name` now upper-cases non-modifier
+  tokens for the display).  The title-bar buttons themselves belong
+  to the window manager and cannot be provided by the app; most WMs
+  show a maximize button between minimize and close there anyway.
+
+### White border around the board
+
+`Canvas` gained a `padding` (extra white margin on the right/bottom;
+`Canvas.draw` fills its surface white) and `Arena.setupboard` shifts
+the world by `Arena.BORDER` (24 px) so the left/top get the same
+margin — the board image floats on a white frame, and the whole
+canvas (and with it the window) grows accordingly.
 
 ### UI text too small
 

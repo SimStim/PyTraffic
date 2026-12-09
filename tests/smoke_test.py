@@ -237,7 +237,10 @@ def test_game():
         else:
             dx=0
             dy=+Misc.cellheight if bottom>car.row else -Misc.cellheight
-        wx,wy=game.arena.convert_to_world_coordinates(*pos)
+# the canvas helpers speak canvas coordinates, the events window
+# coordinates: convert through canvas_origin()
+        wx,wy=game.arena.convert_to_world_coordinates(
+            pos[0]-origin[0],pos[1]-origin[1])
         sx,sy=game.arena.convert_to_screen_coordinates(wx+dx,wy+dy)
         target=(origin[0]+int(sx),origin[1]+int(sy))
         pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN,
@@ -274,6 +277,58 @@ def test_game():
     check("ui font scale applied (%.1f)" % widgets.font_scale,
           widgets.font_scale>=2.0 and
           game.menubar.top_height()>=24)
+
+    # the board sits on a white canvas border (the theme transforms
+    # scale a world-space shift, so allow a small tolerance)
+    border=game.arena.BORDER
+    bbox=game.arena.background_id.get_bbox()
+    check("canvas border around the board (%d px)" % border,
+          bbox.x>=border-4 and bbox.y>=border-4 and
+          game.arena.size[0]>=bbox.x+bbox.width+border-2 and
+          game.arena.size[1]>=bbox.y+bbox.height+border-2)
+
+    # the canvas centres when the window is larger than needed
+    old_origin=game.canvas_origin()
+    game.window=pygame.display.set_mode(
+        (game.window.get_width()+100,game.window.get_height()+80),
+        pygame.RESIZABLE)
+    game.resize_window()
+    new_origin=game.canvas_origin()
+    check("canvas centres in a larger window",
+          new_origin[0]>old_origin[0] and new_origin[1]>old_origin[1])
+
+    # the settings dropdown fits into the window
+    game.menubar.open_item=game.menubar.get_item('/Settings')
+    game.dirty=1
+    game.redraw()
+    menu_bottom=game.menubar.menu_rect().bottom
+    game.menubar.open_item=None
+    check("settings dropdown fits the window",
+          menu_bottom<=game.window.get_height())
+
+    # the statistics panel opens, toggles and closes (its Close
+    # button needs the UP event -- it used to never fire, leaving
+    # the panel open forever and restoring it on every restart)
+    game.statisticsdialog.hide()
+    game.show_statistics()
+    check("statistics opens",game.statisticsdialog.visible)
+    game.pump()   # one frame: layout()/draw() positions the button
+    button=game.statisticsdialog.close_button.rect
+    center=(button.centerx,button.centery)
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN,
+                                         pos=center,button=1))
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP,
+                                         pos=center,button=1))
+    game.pump()
+    check("statistics closes via its Close button",
+          not game.statisticsdialog.visible and
+          not game.statisticsdialog.close_button.pressed)
+    game.show_statistics()
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN,
+                                         key=pygame.K_ESCAPE,mod=0))
+    game.pump()
+    check("statistics closes via ESC",
+          not game.statisticsdialog.visible)
 
     # user config round-trips through the XDG location
     game.quit()

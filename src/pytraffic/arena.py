@@ -28,6 +28,7 @@
 from . import misc as Misc
 from . import cond_message_box as CondMessageBox
 from . import canvas as Canvas
+from . import affine_2d as Affine2D
 from . import timer as Timer
 
 
@@ -194,9 +195,14 @@ class Car:
 
 
 class Arena(Canvas.Canvas):
+
+    # white border (in pixels) drawn around the board image
+    BORDER=24
+
     np=Misc.normalize_path
     def __init__(self,game):
         Canvas.Canvas.__init__(self)
+        self.padding=self.BORDER
         self.game=game
         self.gamestate=game.gamestate
         self.sound_server=game.sound_server
@@ -255,6 +261,16 @@ class Arena(Canvas.Canvas):
             index=index+1
             self.carlist.append(c)
         self.pack()
+# white border around the board: shift the whole world to make room
+# on the left/top; _update_mb (with Canvas.padding) adds the border
+# on the right/bottom
+        self.set_world_to_screen_transform(
+            Affine2D.multiply_affine(
+                Affine2D.translation_affine((self.BORDER,self.BORDER)),
+                self.world_to_screen))
+        for object in self.objects:
+            object._add(self,object.x,object.y,object.tag)
+        self._update_mb()
 
     def destroycars(self):
         for c in self.carlist:

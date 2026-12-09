@@ -317,6 +317,9 @@ class Canvas:
         self.surface=None
         self.size=(0,0)
         self.dirty=True
+        # white margin around the content (Canvas.draw fills white);
+        # the arena sets this so the board gets a frame
+        self.padding=0
         self.set_world_to_screen_transform(Affine2D.identity_affine)
 
     def refresh(self,clip_rectangle=None):
@@ -338,8 +341,8 @@ class Canvas:
         for object in self.objects:
             mb=mb.union(object.get_bbox())
         self.mb=mb
-        width=max(0,mb.x+mb.width)
-        height=max(0,mb.y+mb.height)
+        width=max(0,mb.x+mb.width)+self.padding
+        height=max(0,mb.y+mb.height)+self.padding
         if self.surface is None or (width,height)!=self.size:
             self.size=(width,height)
             self.surface=pygame.Surface((max(1,width),max(1,height)))
