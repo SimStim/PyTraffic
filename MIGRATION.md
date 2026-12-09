@@ -334,6 +334,16 @@ Implementation notes:
 - `bestmove` raises `ValueError` on an already-won or unsolvable
   position; the game never does either (see below).
 
+About the size-agnostic design note above: the delivered solver is
+6x6-specific, exactly like the original C extension — the strip
+table, the win test ([2,4,1,2], row 2) and the 24-bit rows/cols
+layout are constants of the module.  Generalising to N x N starts
+with the strip pattern table itself (per the note, 7/8-cell strips
+need 22/29 patterns at 5 bits), which changes the packed-board layout
+that the `bestmove`/`findlevel` API exposes; the search machinery
+successors / BFS / suffix walk is written against the strip encoding
+and would carry over once tables and masks are generated for N.
+
 `game.py` changes (all in hint territory):
 
 - the startup warning "There was an error while initializing the help
