@@ -276,6 +276,91 @@ deleted.  What replaced what:
   `SoundData.sound_data` and the SoundServer API is unchanged.
 
 
+## M4 addendum: pure-Python hint solver (2026-12)
+
+`hint.py` is rewritten as a self-contained BFS solver; the `_hint` C
+extension (lost with the Python 2 tree) is not rebuilt.  What replaced
+what:
+
+| `_hint` C extension                    | now                                            |
+| -------------------------------------- | ---------------------------------------------- |
+| `bestmove(rows,cols)` + `getbestmove*` | `hint.bestmove(packedboard)` -> `(rows, cols)` of the position after the best move |
+| `findlevel(start,end)` + `getbestyoucando/getpacked*` | `hint.findlevel(start,end)` -> `(bestyoucando, rows, cols)` |
+| `_hint.init()` at import time          | nothing: no import side effects (tables are built at import, the level file is read on first `findlevel`) |
+| module-level try/except + prints       | `hint_enabled=1` (the feature cannot fail to load); `last_error()` kept, returns `''` |
+
+Conventions, and how they were *proven*: the shipped `ttraffic.levels`
+database is frozen output of the old solver's generator, so whichever
+search convention reproduces its directory structure is the old
+semantics.  A BFS over the strip encoding does exactly that:
+
+- a move slides one car **any number of squares** (the game counts a
+  dragged slide as one move the same way);
+- the goal position is the red car at `[2,4,1,2]` (the unique
+  horizontal car on row 2, the exit row);
+- `bestyoucando` = moves-to-goal **+ 1** — the old solver counted the
+  final move by which the red car leaves the grid.  Evidence: every
+  sampled level of database band i needs exactly 20+i moves to the
+  goal (all 32 bands verified, including the single hardest level at
+  51), the directory maps `tooffset(m)` to the exact-m band, and the
+  UI's `bestyoucando-1` display/win-message only make sense with the
+  +1 (the hardest level correctly displays "x/51").
+
+Implementation notes:
+
+- The solver keeps its own copy of the strip table
+  (`hint.gtrafficstrips`, must stay identical to `board.gtrafficstrips`
+  and `doc/levels.htm` — it is the level file format itself); the
+  circular board↔hint import of the old tree was deliberately not
+  reintroduced.
+- Positions are single integers (`rows | cols << 24`); moves are
+  generated from precomputed per-strip slide tables plus bit-spread
+  tables for crossing traffic (~7 µs per position).
+- `bestmove`: one walk over the reachable component (recording each
+  state's move list), then a reverse sweep seeded from the goal states
+  that stops as soon as the start position is reached — at that moment
+  all of its optimal successors carry distance−1.  ~45 ms median,
+  ~1 s worst on the largest components (the C original needed 30 ms;
+  well under the demo timer's 1.5 s step).
+- `findlevel`: rejection sampling over random boards does *not* work
+  (random positions almost always need ≤ 6 moves — the hard positions
+  are rare needles; measured, not assumed).  Instead: solve a random
+  database entry breadth first and stop `depth − target` steps into
+  its shortest solution.  Every suffix of a shortest path is itself
+  shortest, so the stop needs exactly `target` moves and
+  `bestyoucando = target + 1` is *certified*, not guessed.  Targets
+  are drawn uniformly from the band, so Trivial/Easy levels spread
+  over the whole band.  ~30-140 ms per level.
+- `bestmove` raises `ValueError` on an already-won or unsolvable
+  position; the game never does either (see below).
+
+`game.py` changes (all in hint territory):
+
+- the startup warning "There was an error while initializing the help
+  and demo features" is gone — with no extension to load it is dead
+  code;
+- the `if not Hint.hint_enabled` sensitivity branches in `updateGUI`
+  are gone for the same reason; the `Hint` import itself is no longer
+  needed there (three pre-existing duplicate imports consolidated on
+  the way);
+- `Game.hint()` now returns immediately when `redcarout()`.  Before,
+  the Alt+I accelerator after a win called `bestmove` on a won
+  position — a case the packed format cannot even represent (the red
+  car at column 5 is not a valid strip) and `Board.findbestmove`'s
+  diff would have blown up on an unmodified board;
+- hint/demo menu entries and the toolbar Hint button work again.
+
+Verification (scratch suite, not shipped): successor sets identical to
+an independent car-level brute force over 372 positions; all 32
+database bands reproduced exactly (192 levels); 3206 `bestmove` calls
+along full solutions all legal and distance-decreasing; generated
+Trivial/Easy levels certified exactly (independent car-level BFS on a
+subset), histograms covering the full bands; headless game smoke:
+Trivial/Easy solved optimally via the hint button, demo mode won
+Intermediate levels unattended, save/load round trip of a generated
+level (bestyoucando persists), `import pytraffic.hint` is silent.
+
+
 ## Level system (for reference / Kotlin rewrite)
 
 `ttraffic.levels` (152 KB, dated 2005) is a **precomputed database,

@@ -33,7 +33,8 @@
 import pygame
 import os, time
 from . import property_bag as PropertyBag
-from . import hint as Hint
+from . import sound_data as SoundData, sound_server as SoundServer, \
+     music_server as MusicServer
 from . import arena as Arena, misc as Misc
 from . import bottom_bar as BottomBar
 from . import timer as Timer
@@ -42,10 +43,7 @@ from . import cond_message_box as CondMessageBox
 from . import statistics as Statistics
 from . import artwork as ArtWork
 from . import show_html as ShowHTML
-from . import sound_server as SoundServer
-from . import music_server as MusicServer
 from . import theme_engine as ThemeEngine
-from . import sound_data as SoundData
 from . import music_chooser as MusicChooser
 from . import widgets
 
@@ -528,11 +526,6 @@ The error was: %s. """ % (Misc.default_configfile,Misc.backup_configfile,last_er
                 message="""There was an error while initializing the sound. Please consult the readme file (via the Help menu)
 The error was: """+self.sound_server.last_error(),
                 window=self)
-        if not Hint.hint_enabled:
-            CondMessageBox.showwarning(
-                message="""There was an error while initializing the help and demo features. Please consult the readme file (via the Help menu).
-The error was: """+Hint.last_error(),
-                window=self)
         if not ShowHTML.can_display_html():
             CondMessageBox.showwarning(
                 message="""I don't seem to know how to display html on your system. Please point the environment variable PYTRAFFICBROWSER to your favorite browser.
@@ -540,6 +533,8 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 window=self)
 
     def hint(self,*args):
+        if self.gamestate.redcarout():
+            return
         self.arena.setanimation(True)
         confirmation=0
         if not(self.gamestate.youvewon) and not(self.gamestate.dontinsert):
@@ -709,19 +704,14 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 self.hints.modify_bg("yellow")
                 self.demo_timer.set_running(1)
         else:
-            if not(Hint.hint_enabled):
-                self.demo_.set_sensitive(False)
-                self.trivial_.set_sensitive(False)
-                self.easy_.set_sensitive(False)
-            else:
-                self.demo_.set_active(False)
+            self.demo_.set_active(False)
             self.new_.set_sensitive(True)
             self.new_button.set_sensitive(True)
             if self.gamestate.redcarout():
                  self.arena.disable()
             else:
                 self.arena.enable()
-            if not(Hint.hint_enabled) or self.gamestate.redcarout():
+            if self.gamestate.redcarout():
                 self.hint_button.set_sensitive(False)
                 self.hint_.set_sensitive(False)
             else:
