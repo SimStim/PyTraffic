@@ -551,10 +551,27 @@ design and now harmless, since the panel can actually be closed.
 `Canvas.draw` fills its surface white) and `Arena.setupboard` shifts
 the world so the left/top get the same margin — the board image
 floats on a white frame, and the whole canvas (and with it the
-window) grows accordingly.  The shift is 24 **screen** pixels: the
-border length is divided by the theme transform's scale (square root
-of its determinant), since a fixed *world*-space shift would render
-14–21 px depending on the theme.
+window) grows accordingly.  The shift is computed from the *measured*
+background bbox after `pack()` (which leaves a small int-rounding
+residue), so the border is exactly 24 screen px on every side for
+every theme — including the rotated transforms (Blocks ships the
+same rotated matrix as the DeLuxe3D themes, where a naive world-space
+diagonal shift would move things almost purely vertically).
+
+### Win messages on a re-solve (deliberate change of 2005 behaviour)
+
+Reported: after solving a level and then undoing a few moves and
+re-solving optimally, no "shortest possible solution" dialog
+appeared.  Verified in the 2005 `Game.py`: original behaviour — the
+guard `if not(self.gamestate.youvewon or self.demomode)` wrapped both
+the congratulations *and* `gamestate.won()`, so a re-solve stayed
+silent.  The guard exists for the scoring (statistics, solved
+levels); the messages were collateral.  Since the fix is trivial and
+scoring-safe, the messages now fire on every (non-demo) solve — the
+scoring still happens exactly once, `won()` is not re-run, and the
+status bar keeps showing the first recorded solve count.  Covered by
+a smoke-test case that plays a level suboptimally, then restarts and
+solves it optimally with the dialogs captured.
 
 ### Menus: pointer-leave no longer closes; Settings is two-column
 

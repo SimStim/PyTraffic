@@ -351,6 +351,68 @@ def test_game():
     check("statistics closes via ESC",
           not game.statisticsdialog.visible)
 
+    # re-solving a level shows the congratulations again: first solve
+    # (wasted moves -> non-optimal), then restart and play the
+    # optimum.  The 2005 original suppressed the messages on a
+    # re-solve; the scoring must still happen exactly once.
+    import pytraffic.cond_message_box as CondMessageBox
+    shown=[]
+    real_showinfo=CondMessageBox.showinfo
+    CondMessageBox.showinfo=lambda message,window=None,disable=0: \
+        shown.append(message)
+    try:
+        gs=game.gamestate
+        gs.levelselector.resetsolvedlevels(0,1<<30)
+        # a database level (Intermediate): generated Trivial/Easy
+        # levels are never scored (dontinsert) by original design
+        type_before=gs.type
+        gs.type='Intermediate'
+        gs.new()
+        game.arena.setupboard()
+        solved_before=gs.statistics[gs.type]['Solved']
+        # waste two moves: slide any movable car out and back
+        for i,car in enumerate(gs.getttrafficboard()):
+            r0,c0,h,l=car
+            top,bottom,left,right=gs.play_area(i)
+            if h and right>c0: r,c=r0,c0+1; break
+            if h and left<c0: r,c=r0,c0-1; break
+            if (not h) and bottom>r0: r,c=r0+1,c0; break
+            if (not h) and top<r0: r,c=r0-1,c0; break
+        game.arena.domove(i,r,c)
+        game.arena.carlist[i].move(r,c)
+        game.arena.domove(i,r0,c0)
+        game.arena.carlist[i].move(r0,c0)
+        # then play optimally to the end (non-optimal total)
+        for _ in range(1000):
+            if gs.redcarout():
+                break
+            i,r,c=gs.findbestmove()
+            game.arena.domove(i,r,c)
+            game.arena.carlist[i].move(r,c)
+        game.doredcarout()
+        check("first (non-optimal) solve shows one message",
+              len(shown)==1 and "shortest" not in shown[0])
+        check("scoring counted the first solve once",
+              gs.statistics[gs.type]['Solved']==solved_before+1)
+        # re-solve: restart and play the optimal solution
+        game.arena.restart()
+        for _ in range(1000):
+            if gs.redcarout():
+                break
+            i,r,c=gs.findbestmove()
+            game.arena.domove(i,r,c)
+            game.arena.carlist[i].move(r,c)
+        game.doredcarout()
+        check("re-solve shows the optimal-solution message",
+              len(shown)==2 and "shortest" in shown[1],
+              "(%d moves, optimum %d)" % (gs.nrofmovestaken(),
+                                          gs.bestyoucando-1))
+        check("scoring did not count the re-solve again",
+              gs.statistics[gs.type]['Solved']==solved_before+1)
+    finally:
+        gs.type=type_before
+        CondMessageBox.showinfo=real_showinfo
+
     # user config round-trips through the XDG location
     game.quit()
     check("config dir is %s" % Misc.configdir,

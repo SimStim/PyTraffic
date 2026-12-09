@@ -620,8 +620,17 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.arena.setanimation(False)
 
     def doredcarout(self):
-        if not(self.gamestate.youvewon or self.demomode):
-            self.sound_server.play(self.artwork.getapplause())
+# The scoring (statistics, solved levels) happens exactly once per
+# level, but the congratulations fire on every solve -- also on a
+# re-solve after undoing and finding a better solution.  (The 2005
+# original wrapped the messages in the same guard as the scoring, so
+# a re-solve stayed silent.)
+        if self.demomode:
+            self.gamestate.won()
+        else:
+            if not self.gamestate.youvewon:
+                self.sound_server.play(self.artwork.getapplause())
+                self.gamestate.won()
             if self.gamestate.hint==0 and \
              self.gamestate.bestyoucando-1==self.gamestate.nrofmovestaken():
                 CondMessageBox.showinfo(
@@ -638,9 +647,6 @@ PyTraffic reported: """+ShowHTML.last_error(),
                        message="You solved this level...now next time try to do it all by yourself:-)",
                        window=self,
                        disable=self.expertmode)
-            self.gamestate.won()
-        elif self.demomode:
-                self.gamestate.won()
         self.save_all()
         self.updateGUI()
 
