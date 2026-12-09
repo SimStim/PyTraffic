@@ -188,10 +188,13 @@ def test_game():
     check("frame renders (%d distinct colours)" % len(colors),
           len(colors)>=10)
 
-    # a move and its undo through the real handlers
-    if game.gamestate.redcarout():
-        game.gamestate.new()
-        game.arena.setupboard()
+    # a move and its undo through the real handlers.  Reset to a fresh
+    # level first: the test boots with the real user config, so a
+    # saved game (history, solved levels) would otherwise make these
+    # checks stateful across runs.
+    game.gamestate.levelselector.resetsolvedlevels(0,1<<30)
+    game.gamestate.new()
+    game.arena.setupboard()
     # getttrafficboard() returns the live list of car records: copy it
     before=[list(car) for car in game.gamestate.getttrafficboard()]
     index,row,col=game.gamestate.findbestmove()
@@ -206,6 +209,71 @@ def test_game():
     check("undo restores the position",
           game.gamestate.nrofmovestaken()==0 and
           game.gamestate.getttrafficboard()==before)
+
+    # a full drag through the real event path whose button-up lands
+    # OUTSIDE the board: the release must still drop the car
+    # (regression guard for drags sticking after a lost button-up)
+    origin=game.canvas_origin()
+    car=None
+    for candidate in game.arena.carlist:
+        if candidate.horizontal and candidate.row==2:
+            continue    # the red car: dragging it out ends the level
+        top,bottom,left,right=game.gamestate.play_area(candidate.id)
+        if (top!=bottom) or (left!=right):
+            car=candidate
+            break
+    check("found a movable car for the drag test",car is not None)
+    if car is not None:
+        bbox=car.im.bbox
+        pos=(origin[0]+bbox.x+bbox.width//2,
+             origin[1]+bbox.y+bbox.height//2)
+        # drag exactly one cell in a free direction, computed in world
+        # coordinates (the DeLuxe3D transforms are non-uniform, so a
+        # fixed pixel delta would not map to a full cell)
+        top,bottom,left,right=game.gamestate.play_area(car.id)
+        if car.horizontal:
+            dx=+Misc.cellwidth if right>car.col else -Misc.cellwidth
+            dy=0
+        else:
+            dx=0
+            dy=+Misc.cellheight if bottom>car.row else -Misc.cellheight
+        wx,wy=game.arena.convert_to_world_coordinates(*pos)
+        sx,sy=game.arena.convert_to_screen_coordinates(wx+dx,wy+dy)
+        target=(origin[0]+int(sx),origin[1]+int(sy))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN,
+                                             pos=pos,button=1))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION,
+                                        pos=target,buttons=(1,0,0)))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP,
+                                             pos=(2,2),button=1))
+        game.pump()
+        check("drag with off-board release drops the car",
+              game.arena.selection is None and
+              car.dragging==0 and
+              game.gamestate.nrofmovestaken()==1)
+
+    # a focus loss must abort any half-finished interaction
+    game.menubar.open_item=game.menubar._top[0]
+    for button in game.toolbar.buttons:
+        button.pressed=True
+    if pygame.WINDOWFOCUSLOST is not None:
+        pygame.event.post(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+        game.pump()
+        check("focus loss resets input state",
+              game.menubar.open_item is None and
+              game.arena.selection is None and
+              not any(b.pressed for b in game.toolbar.buttons))
+    else:
+        game.reset_input()
+        game.menubar.open_item=None
+        check("reset_input clears stuck state",
+              game.arena.selection is None)
+
+    # the UI font scale is applied (default 2.0; at 1x the menu bar
+    # would be ~18 px, at 2x ~28 px)
+    check("ui font scale applied (%.1f)" % widgets.font_scale,
+          widgets.font_scale>=2.0 and
+          game.menubar.top_height()>=24)
 
     # user config round-trips through the XDG location
     game.quit()

@@ -82,8 +82,8 @@ class BottomBar:
         self.empty.width=width-x-1
         self.dirty=False
 
-    def draw(self,surface,x=0,y=0):
-        self.layout(self.rect[2])
+    def draw(self,surface,x=0,y=0,width=None):
+        self.layout(width if width is not None else self.rect[2])
         bg=self.empty.default_bg
         pygame.draw.rect(surface,bg,(x,y,self.rect[2],self.rect[3]))
         for item in self.items:

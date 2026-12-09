@@ -451,6 +451,25 @@ class Canvas:
             return self.handle_event("button_release_event",e)
         return True
 
+    def release_selection(self):
+        """Drop the current selection as if its button were released.
+
+        Called when a button-up may have been lost (the pointer left
+        the window, or focus was stolen mid-drag): without this a
+        half-finished drag sticks to the pointer and the board feels
+        dead.  The release handler snaps the car to the nearest grid
+        point, so the interaction ends cleanly."""
+        if self.selection is None:
+            return False
+        e=FakeEvent()
+        e.type=BUTTON_RELEASE
+        e.x=0
+        e.y=0
+        e.button=0
+        selection=self.selection
+        self.selection=None
+        return selection.handle_event("button_release_event",e)
+
     def motion(self,x,y):
         e=FakeEvent()
         e.type=MOTION_NOTIFY

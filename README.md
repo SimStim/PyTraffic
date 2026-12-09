@@ -34,6 +34,11 @@ saved to the XDG config directory, i.e. `~/.config/pytraffic/config`
 (override the base with `XDG_CONFIG_HOME`). A config file from the old
 layout, `~/.pytraffic`, is imported automatically on first run.
 
+Optionally add a `ui_font_scale = <float>` line to the config file to
+change the size of all UI text (menus, toolbar, status bar, dialogs).
+The default is `2.0` (the 2005-era pixel sizes are tiny on HiDPI
+screens); valid range 0.5–4.0.
+
 All game data (themes, level database, music, docs) ships inside the
 `pytraffic` package and is resolved through `importlib.resources` —
 there is no data directory to configure.

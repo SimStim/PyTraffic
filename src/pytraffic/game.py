@@ -51,6 +51,22 @@ import xml.etree.ElementTree as ElementTree
 
 np=Misc.normalize_path
 
+# SDL2 window-state events.  pygame-ce posts them as top-level event
+# types (stock pygame nests them under WINDOWEVENT, which stays
+# unhandled -- the project declares pygame-ce).
+_WINDOW_REPAINT_EVENTS=tuple(filter(None,(
+    getattr(pygame,"WINDOWEXPOSED",None),
+    getattr(pygame,"WINDOWRESIZED",None),
+    getattr(pygame,"WINDOWSIZECHANGED",None),
+    getattr(pygame,"WINDOWRESTORED",None),
+    getattr(pygame,"WINDOWSHOWN",None),
+    getattr(pygame,"WINDOWFOCUSGAINED",None))))
+_WINDOW_RESET_EVENTS=tuple(filter(None,(
+    getattr(pygame,"WINDOWMINIMIZED",None),
+    getattr(pygame,"WINDOWFOCUSLOST",None),
+    getattr(pygame,"WINDOWLEAVE",None))))
+_WINDOW_CLOSE_EVENT=getattr(pygame,"WINDOWCLOSE",None)
+
 
 class AboutDialog(widgets.Dialog):
     """The libglade AboutDialog.glade content, redrawn as a pygame
@@ -106,6 +122,7 @@ class Game:
         self.dirty=1
         self.modal_stack=[]
         pygame.init()
+        self._apply_font_scale()
         pygame.display.set_caption("PyTraffic")
         try:
             icon=pygame.image.load(np("libglade/carNred64x64.png"))
@@ -231,6 +248,20 @@ class Game:
         self.newgame()
 
     # ------------------------------------------------------- about data
+
+    def _apply_font_scale(self):
+        """Honour an optional 'ui_font_scale' line in the user's config
+        file (default: widgets.font_scale).  Must run before the first
+        widget -- and therefore the first font -- is constructed."""
+        scale=widgets.font_scale
+        try:
+            bag=PropertyBag.PropertyBag(
+                configfile=Misc.default_configfile)
+            bag.load(all=True)
+            scale=bag.get("ui_font_scale",widgets.font_scale)
+        except Exception:
+            scale=widgets.font_scale
+        widgets.set_font_scale(scale)
 
     def load_about_data(self):
         try:
@@ -853,6 +884,22 @@ PyTraffic reported: """+ShowHTML.last_error(),
         if event.type==pygame.QUIT:
             self.quit()
             return
+        if _WINDOW_CLOSE_EVENT is not None and \
+           event.type==_WINDOW_CLOSE_EVENT:
+            self.quit()
+            return
+        if event.type in _WINDOW_RESET_EVENTS:
+# focus stolen / window minimized / pointer left the window: any
+# half-finished drag would otherwise stick (its button-up may never
+# arrive), and the open menu would swallow all clicks
+            self.reset_input()
+            return
+        if event.type in _WINDOW_REPAINT_EVENTS:
+# the framebuffer is not guaranteed to survive a minimize/restore or
+# a WM resize; repaint, and pick up the new size if any
+            self.dirty=1
+            self.resize_window()
+            return
         if self.modal_stack:
             self.modal_stack[-1].handle_event(event)
             self.dirty=1
@@ -900,6 +947,22 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 x,y=self._canvas_pos(event.pos)
                 self.arena.button_release(x,y,event.button)
                 self.dirty=1
+            else:
+# the release happened outside the board (menu bar, toolbar, status
+# bar): still deliver it, so a drag in progress cannot stick to the
+# pointer just because its button-up landed off-board
+                self.arena.release_selection()
+                self.dirty=1
+
+    def reset_input(self):
+        """Abort any half-finished interaction (lost button-up, stuck
+        menu highlight) and force a repaint."""
+        if self.menubar.open_item:
+            self.menubar.close()
+        for button in self.toolbar.buttons:
+            button.pressed=False
+        self.arena.release_selection()
+        self.dirty=1
 
     def handle_key(self,event):
         key=event.key
@@ -952,7 +1015,8 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.menubar.draw(window,pygame.mouse.get_pos())
         self.toolbar.draw(window,pygame.mouse.get_pos())
         statusbar_y=window.get_height()-self.statusbar.height()
-        self.statusbar.draw(window,0,statusbar_y)
+        self.statusbar.draw(window,0,statusbar_y,
+                            width=window.get_width())
         if self.statisticsdialog.visible:
             self.statisticsdialog.draw(window)
         if self.modal_stack:

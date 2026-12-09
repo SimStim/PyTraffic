@@ -461,6 +461,65 @@ Details worth recording:
   when the files are missing.  The theme-existence check in the smoke
   test therefore only requires background + car images.
 
+## Post-M5 fixes (2026-12, first play-testing feedback)
+
+### Board became unresponsive to dragging
+
+Reported: at some point cars could no longer be dragged; minimize +
+maximize of the window restored dragging.  Two real defects found in
+the M2 event plumbing, both of the "half-finished interaction is never
+aborted" class (which WM event storms can paper over):
+
+- `game.handle_event` delivered `MOUSEBUTTONUP` to the board **only
+  when the pointer was inside the canvas**.  A release over the menu
+  bar, toolbar or status bar was dropped, so `Canvas.selection` and
+  `Car.dragging` stayed set.  Now the release is always delivered:
+  the new `Canvas.release_selection()` dispatches a synthetic
+  button-release (the car snaps to the nearest grid point, exactly
+  like a normal drop) whenever the pointer is off-board.
+- **Window-state events were ignored entirely** (expose, focus
+  changes, minimize/restore, WM resize).  SDL2 does not guarantee the
+  framebuffer survives a restore, and a focus loss mid-drag is
+  precisely a lost button-up.  `game.handle_event` now handles the
+  pygame-ce window events: expose/resize/restore/focus-gained →
+  repaint (and re-derive the size); minimize/focus-lost/pointer-left →
+  `Game.reset_input()` (close any open menu, un-press toolbar
+  buttons, release the drag selection).  `WINDOWCLOSE` quits, like
+  `QUIT`.
+
+The minimize/maximize "fix" the user found matches this: the WM event
+storm re-syncs SDL's input state; now the game itself cleans up.
+
+### Status bar cells overlapped
+
+Visible once the UI text was enlarged (and faintly before, see the
+1x frame): `BottomBar.draw()` laid out with `self.rect[2]` — its own
+stale width, never set anywhere — so the bar always laid out at width
+0: cells packed at minimum width, empty cell at negative width, and
+`SmartLabel` clipping nothing.  `Game.redraw` now passes the window
+width to `BottomBar.draw(..., width=...)`.
+
+### UI text too small
+
+The menu/toolbar/dialog text is real rendered text (`pygame.font`),
+with hard-coded pixel sizes funnelling through `widgets.font()`.  A
+single multiplier `widgets.font_scale` (default **2.0**) now scales
+every font request; `widgets.set_font_scale()` also clears the font
+cache.  `Game.__init__` honours an optional `ui_font_scale` line in
+the user's config file (clamped to 0.5–4.0) before the first widget
+is built.  Layout needs no changes: all widget geometry is derived
+from font metrics (`Button`/`MenuBar`/`SmartLabel` sizes, status bar
+`min_width()`, menu column splitting).
+
+Regression coverage added to `tests/smoke_test.py`: a synthesized
+drag through the real event path whose button-up lands outside the
+board must drop the car (`selection` cleared, `dragging` 0, move
+recorded); a `WINDOWFOCUSLOST` must reset input state; the font scale
+must be applied.  The game-state part of the test now resets to a
+fresh level first — the test boots with the real user config, so a
+saved game made the checks stateful across runs.
+
+
 ## Level system (for reference / Kotlin rewrite)
 
 `ttraffic.levels` (152 KB, dated 2005) is a **precomputed database,

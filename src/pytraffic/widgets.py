@@ -40,16 +40,30 @@ DIALOG_BG=(236,233,216)
 SELECT_BG=(49,106,197)
 SHADOW=(0,0,0)
 
+# UI text scale.  The 2005-era pixel sizes are tiny on HiDPI screens;
+# every font request goes through font(), so this single multiplier
+# scales the menu bar, toolbar, status bar and dialogs coherently.
+# It can be overridden per user with a "ui_font_scale = <float>" line
+# in the config file (picked up by Game._apply_font_scale).
+font_scale=2.0
+
 _fonts={}
 
 def font(size=14,bold=False):
     key=(size,bold)
     f=_fonts.get(key)
     if f is None:
-        f=pygame.font.Font(None,size)
+        f=pygame.font.Font(None,max(1,int(round(size*font_scale))))
         f.set_bold(bold)
         _fonts[key]=f
     return f
+
+def set_font_scale(scale):
+    """Change the UI text scale (fonts are cached, so the cache must
+    go).  Call before widgets are built, e.g. at game startup."""
+    global font_scale
+    font_scale=max(0.5,min(float(scale),4.0))
+    _fonts.clear()
 
 def wrap_text(text,font_obj,maxwidth):
     """Word-wrap text to a given pixel width. Returns a list of lines."""
