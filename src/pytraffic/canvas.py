@@ -22,6 +22,7 @@
 import gtk
 import ImageCache
 import Affine2D
+import ThemeEngine
 import math
 
 DUMMY=0
@@ -547,45 +548,6 @@ class Canvas(gtk.DrawingArea):
 
 import Timer
 
-class SimpleTestApp:
-    def __init__(self):
-        window=gtk.Window(gtk.WINDOW_TOPLEVEL)
-        window.set_title("PyTraffic")
-	window.set_resizable(False)
-        window.connect("delete_event",self.quit)
-        window.connect("destroy",self.quit)
-        self.canvas=Canvas()
-        worldtoscreen=Affine2D.multiply_affine(\
-            Affine2D.translation_affine((320/math.sqrt(2),0)),
-            Affine2D.rotation_affine(math.pi/4))
-        self.canvas.set_world_to_screen_transform(worldtoscreen)
-        image=gtk.Image()
-        image.set_from_file("background_rotated.png")
-        bpx,bpy=Utils.default_basepoint(image,
-                                        worldtoscreen[0:4],
-                                        SmartRectangle(0,0,370,320))
-        image_object=ScreenImageItem(image,bpx,bpy)
-        print image_object.row_stride
-        print len(image_object.pixels)
-        self.canvas.add(0,0,image_object)
-        image_car2=gtk.Image()
-        image_car2.set_from_file("car_rotated.png")
-        bpx,bpy=Utils.default_basepoint(image_car2,
-                                        worldtoscreen[0:4],
-                                        SmartRectangle(0,0,150,50))
-        self.image_object_car2=ScreenImageItem(image_car2,bpx,bpy)
-        self.canvas.add(10,10,self.image_object_car2)
-        print self.canvas.find_object(100,40)
-        print self.canvas.find_object(200,200)
-        self.image_object_car2.set_cursor(gtk.gdk.Cursor(\
-                                         gtk.gdk.SB_H_DOUBLE_ARROW))
-        window.add(self.canvas)
-        window.show_all()
-
-    def quit(self,*args):
-        gtk.main_quit()
-
-
 class TestApp:
     def __init__(self):
         window=gtk.Window(gtk.WINDOW_TOPLEVEL)
@@ -594,20 +556,22 @@ class TestApp:
         window.connect("delete_event",self.quit)
         window.connect("destroy",self.quit)
         self.canvas=Canvas()
-        f=open("themes/DeLuxe3D/transform")
+        themefind=ThemeEngine.ThemeEngine()
+        themefind.settheme('DeLuxe3D')
+        f=open(themefind.find_transform())
         worldtoscreen=eval(f.read())
         f.close()
         image=gtk.Image()
-        image.set_from_file("themes/DeLuxe3D/background/background.png")
-        f=open("themes/DeLuxe3D/background/basepoints","r")
+        image.set_from_file(themefind.find_background('background'))
+        f=open(themefind.find_background_basepoints(),"r")
         bpx,bpy=eval(f.read())['background.png']
         f.close()
         self.canvas.set_world_to_screen_transform(worldtoscreen)
         image_object=ScreenImageItem(image,bpx,bpy)
         self.canvas.add(0,0,image_object)
         image_car2=gtk.Image()
-        image_car2.set_from_file("themes/DeLuxe3D/cars/carHTN3.png")
-        f=open("themes/DeLuxe3D/cars/basepoints","r")
+        image_car2.set_from_file(themefind.find_car_image(True,True,'3'))
+        f=open(themefind.find_car_basepoints(),"r")
         basepoints=eval(f.read())
         bpx,bpy=basepoints['carHTN3.png']
         f.close()
@@ -615,7 +579,7 @@ class TestApp:
         self.image_object_car2.set_cursor(gtk.gdk.Cursor(\
                                          gtk.gdk.SB_H_DOUBLE_ARROW))
         image_car=gtk.Image()
-        image_car.set_from_file("themes/DeLuxe3D/cars/carNred.png")
+        image_car.set_from_file(themefind.find_car_image(0,0,'red'))
         bpx,bpy=basepoints['carNred.png']
         self.image_object_car=ScreenImageItem(image_car,bpx,bpy)
         self.image_object_car2.connect("button_press_event",self.startdrag)

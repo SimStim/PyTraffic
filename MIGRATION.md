@@ -114,13 +114,25 @@ by `Game.py`). Updated: `theme_search_path` and the default `themes`
 list, since all themes now live under a single `themes/` directory.
 Default theme is still `DeLuxe3DLowRes` (first entry).
 
-## Known issues found during restructuring (for the port)
+## Known issues fixed before the port (2026-12)
 
-- `canvas.py` (orig. `Canvas.py`) around line 597: a standalone debug
-  block hardcodes `themes/DeLuxe3D/...` as CWD-relative paths — broken
-  already in the original layout (theme was in `extra_themes/`).
+- `canvas.py`: removed `SimpleTestApp` — referenced an undefined
+  `Utils` module and two PNG files (`background_rotated.png`,
+  `car_rotated.png`) that were never shipped; guaranteed `NameError`.
+- `canvas.py`: the `TestApp` debug harness now resolves all theme
+  assets through `ThemeEngine` (was CWD-relative paths that were
+  broken in the RPM layout).
+- `level_selector.py`: `def __init__(self, solvedlevels=[])` was a
+  shared-mutable-default bug — `GameState` creates instances with no
+  argument, so all of them shared one list; a solve in one session
+  mutated the default for every future instance. Now defaults to
+  `None` → fresh list.
+
+## Known issues for the port
+
 - `Hint.py` falls back to importing `_hint`; without the .so the hint
   feature is silently disabled (exit-safe, prints a message).
 - GTK2 (`import gtk`, `gobject`, `pango`, `gtk.glade.XML` on the four
   `libglade/*.glade` files) is the big port question; framework choice
   deliberately deferred.
+

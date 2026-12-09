@@ -23,8 +23,13 @@ import LevelFileParser
 import random
 
 class LevelSelector:
-    def __init__(self,solvedlevels=[]):
+    def __init__(self,solvedlevels=None):
+        # NB: the mutable default was a genuine bug: all LevelSelector
+        # instances created without an argument shared one list (see
+        # GameState.__init__ and the __main__ smoke test below).
         self.levelfileparser=LevelFileParser.LevelFileParser()
+        if solvedlevels is None:
+            solvedlevels=[]
         self.solvedlevels=solvedlevels
         self.slicedsolvedlevels_cache=None
 
