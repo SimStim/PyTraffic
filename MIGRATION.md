@@ -146,6 +146,41 @@ Default theme is still `DeLuxe3DLowRes` (first entry).
   mutated the default for every future instance. Now defaults to
   `None` → fresh list.
 
+## Module taxonomy (verified by import smoke test, M1)
+
+The logic core is **provably UI-free**: none of the following imports
+gtk/gobject/pango/Canvas/Timer (they all import cleanly on Python 3):
+
+- **Game logic (port as-is):** `board`, `game_state`, `level_selector`,
+  `level_file_parser`, `history`, `hint`, `cache`, `property_bag`,
+  `misc`, `affine_2d`, `theme_engine`, `chooser` (a gtk-free
+  list-selection model used by UI code).
+- **Presentation (gtk-coupled; M2 rewrites wholesale):** `canvas`
+  (Canvas, ScreenImageItem, SmartRectangle, hit-testing, transforms),
+  `arena` (Car sprites + Arena play field), `artwork`, `smart_label`,
+  `bottom_bar`, `game` (controller), `music_chooser`, `statistics`
+  (dialog only — the statistics *data* lives in GameState),
+  `main`.
+- **Services (gobject/pixbuf-coupled; M2/M3):** `timer`,
+  `sound_server`, `music_server` (takes the SoundServer instance as a
+  constructor argument — clean service boundary), `image_cache`.
+- **Sound C-extension wrappers (die in M3):** `sdl_mixer`, `music`
+  (imported only via `sdl_mixer`'s namespace).
+
+Move flow is strictly one-directional: presentation calls
+`gamestate.domove()` / reads board state; logic never touches UI.
+
+## Code-smell dispositions (only the extreme cases, 2026-12 review)
+
+| Smell | Disposition |
+| --- | --- |
+| `game.py` god-class: 805 lines, one class doing menus (item factory), theme/sound menus, demo mode, easter egg, hint, config save/load, GUI updates | **Leave as is** — it *is* the presentation-orchestration layer; M2 replaces it wholesale. Refactoring gtk code pre-rewrite is wasted motion. |
+| `sdl_mixer.py` ↔ `music.py` circular imports (each imports the other; `music` reachable only as an attribute of `sdl_mixer`) | **Leave** — both files are deleted in M3 (pygame.mixer). M3 session: do not port the circularity. |
+| `hint.py` import-time side effects (module-level try/except, `print` at import, `_hint.init()` on import) | **Leave** — module is rewritten in M4. New solver must have *no* import side effects. |
+| `property_bag.load()` uses `eval()` on config file values (user-owned `~/.pytraffic`) | **Defer to M5** — candidate for config-format migration (e.g. JSON) or a restricted-eval shim. |
+| `misc.py` grab-bag (home dir, path utils, grid math, cygwin check) | **Acceptable** — small, gtk-free; not extreme. |
+
+
 ## Known issues for the port
 
 - `Hint.py` falls back to importing `_hint`; without the .so the hint
