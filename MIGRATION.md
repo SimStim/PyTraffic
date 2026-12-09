@@ -183,8 +183,13 @@ Move flow is strictly one-directional: presentation calls
 
 ## Known issues for the port
 
-- `Hint.py` falls back to importing `_hint`; without the .so the hint
+- `hint.py` falls back to importing `_hint`; without the .so the hint
   feature is silently disabled (exit-safe, prints a message).
+  **M4 scope note:** the C extension provides TWO APIs that must be
+  reimplemented in pure Python: `bestmove` (hint button) AND
+  `findlevel(start,end)` — the latter *generates* the on-the-fly
+  Trivial/Easy levels (see "Level system" below). Without it, only
+  Intermediate/Expert bands work.
 - GTK2 (`import gtk`, `gobject`, `pango`, `gtk.glade.XML` on the four
   `libglade/*.glade` files) is the big port question; framework choice
   deliberately deferred.
@@ -270,3 +275,22 @@ deleted.  What replaced what:
 - No game.py changes needed: the sound menu is built from
   `SoundData.sound_data` and the SoundServer API is unchanged.
 
+
+## Level system (for reference / Kotlin rewrite)
+
+`ttraffic.levels` (152 KB, dated 2005) is a **precomputed database,
+not a runtime generator**: 18,985 puzzles (verified by file-size
+math), requiring 21-52 moves, stored sorted by difficulty. No
+solutions are stored. Format: little-endian 4-byte ints; first a
+directory (`minmovestosolution`=21, `mostcomplexsolution`=52, then
+one offset per difficulty boundary), then one level = two 32-bit
+ints (row-strips, column-strips; 6 nibbles each, from a 16-entry
+strip table in doc/levels.htm). The red car is NOT marked: it is,
+by construction, the unique horizontal car on row 2 (exit row);
+"won" = that car at [2,4,1,2]. Difficulty selection = random offset
+inside the difficulty band, skipping solved offsets by
+shift-sampling (see level_selector.randomoffset). The Trivial (2-8)
+and Easy (8-21) bands are NOT in the file — they are generated at
+runtime by the C extension (`Hint.findlevel`), which also certifies
+their exact difficulty. The offline generator that produced the
+19k database is not part of this repo.
