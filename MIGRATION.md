@@ -293,4 +293,10 @@ shift-sampling (see level_selector.randomoffset). The Trivial (2-8)
 and Easy (8-21) bands are NOT in the file — they are generated at
 runtime by the C extension (`Hint.findlevel`), which also certifies
 their exact difficulty. The offline generator that produced the
-19k database is not part of this repo.
+19k database is not part of this repo. Verified 2026-12: in ALL
+18,985 levels the upper 8 bits of both 32-bit words are zero — a
+board is 48 bits, so it fits in a single 64-bit word (Kotlin `Long`)
+with 16 bits to spare; the author pays 25% per level (8 B vs 6 B
+payload) for byte alignment. Levels are grouped by exact move-count
+(4,861 at 21 moves down to 1 each at 51/52); the whole DB (152 KB)
+is smaller than one DeLuxe3D background PNG (309 KB).
