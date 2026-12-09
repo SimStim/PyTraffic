@@ -568,8 +568,10 @@ the congratulations *and* `gamestate.won()`, so a re-solve stayed
 silent.  The guard exists for the scoring (statistics, solved
 levels); the messages were collateral.  Since the fix is trivial and
 scoring-safe, the messages now fire on every (non-demo) solve — the
-scoring still happens exactly once, `won()` is not re-run, and the
-status bar keeps showing the first recorded solve count.  Covered by
+scoring still happens exactly once, `won()` is not re-run.  The
+status-bar record (`solvedinnrofmoves`) is display/persistence only
+and decoupled from the scoring, so a *better* re-solve now updates it
+(keep the best over all attempts).  Covered by
 a smoke-test case that plays a level suboptimally, then restarts and
 solves it optimally with the dialogs captured.
 

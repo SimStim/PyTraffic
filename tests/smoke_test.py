@@ -409,6 +409,9 @@ def test_game():
                                           gs.bestyoucando-1))
         check("scoring did not count the re-solve again",
               gs.statistics[gs.type]['Solved']==solved_before+1)
+        check("the record keeps the best solve (%d)" %
+              gs.solvedinnrofmoves,
+              gs.solvedinnrofmoves==gs.nrofmovestaken())
     finally:
         gs.type=type_before
         CondMessageBox.showinfo=real_showinfo

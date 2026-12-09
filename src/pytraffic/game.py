@@ -631,6 +631,12 @@ PyTraffic reported: """+ShowHTML.last_error(),
             if not self.gamestate.youvewon:
                 self.sound_server.play(self.artwork.getapplause())
                 self.gamestate.won()
+            elif self.gamestate.nrofmovestaken()<\
+                 self.gamestate.solvedinnrofmoves:
+# a better re-solve: keep the record (status bar + save file).  The
+# scoring itself still happens only once.
+                self.gamestate.solvedinnrofmoves=\
+                    self.gamestate.nrofmovestaken()
             if self.gamestate.hint==0 and \
              self.gamestate.bestyoucando-1==self.gamestate.nrofmovestaken():
                 CondMessageBox.showinfo(
