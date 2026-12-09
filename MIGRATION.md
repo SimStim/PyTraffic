@@ -293,7 +293,19 @@ shift-sampling (see level_selector.randomoffset). The Trivial (2-8)
 and Easy (8-21) bands are NOT in the file — they are generated at
 runtime by the C extension (`Hint.findlevel`), which also certifies
 their exact difficulty. The offline generator that produced the
-19k database is not part of this repo. Verified 2026-12: in ALL
+19k database is not part of this repo.
+
+**M4 design note — keep the solver size-agnostic** (board size N and
+exit row as parameters). board.py hardcodes 6 in ~15 places
+(testlegality, redcarout [2,4,1,2], play_area, the packing loops);
+the 4-bit strip encoding is complete only for 6-cell strips (16
+patterns): 7-cell strips need 22 patterns and 8-cell strips 29
+patterns (5 bits each), so a 7x7/8x8 extension changes the packing
+bit-widths but keeps the two-words-per-level file format. The real
+cost of bigger boards is theme art: all six themes encode 6x6
+geometry in background/basepoints/transform.
+
+Verified 2026-12: in ALL
 18,985 levels the upper 8 bits of both 32-bit words are zero — a
 board is 48 bits, so it fits in a single 64-bit word (Kotlin `Long`)
 with 16 bits to spare; the author pays 25% per level (8 B vs 6 B
