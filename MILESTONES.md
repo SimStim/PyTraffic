@@ -19,6 +19,20 @@ update this file when a milestone completes.
 | M5+ | play-testing round 2 | ✅ done | same session | statistics panel is closable again: File→Statistics/Alt+T now **toggles**, the panel's Close button receives its MOUSEBUTTONUP (the game's UP branch never routed to the panel — it could never fire, so the panel stayed open forever and was restored on every restart by `save_bag`), ESC hides it before stopping the demo; menus: `_column_width` reserves room for the accelerator hint (labels and "Ctrl+N"-style hints no longer overlap), dropdowns are drawn *over* the toolbar/status bar instead of being clipped by them (redraw order reversed), `max_menu_height` refreshed every redraw; window is scalable: created with `pygame.RESIZABLE`, `resize_window` only grows (no longer snaps back after a user resize), SDL `Window.minimum_size` enforces board+menus as the floor, the canvas centres in the spare space, new View menu with Maximize and Fullscreen (F11) — title-bar buttons themselves are the window manager's to draw; board gets a 24 px white border (`Arena.BORDER`, `Canvas.padding`) and the canvas/window grow with it; smoke test: statistics toggle/close-button/ESC, dropdown-fits, canvas border and centering checks |
 | M5+ | play-testing round 3 | ✅ done | same session | an open menu **stays open** when the pointer leaves the window (`WINDOWLEAVE` now only aborts a drag in progress via the new `Game.abort_drag()`; minimize/focus loss still reset everything); the Settings dropdown is split at a **forced column break** before the Sound checkbox (new `<ColumnBreak>` item-factory kind — zero-height, never drawn or hit), replacing the separator there, so the sound/music options are never broken up by the overflow rollover; the canvas border is exactly 24 px in *screen* space on every side for every theme (computed from the measured background bbox after pack — a world-space shift renders 14–21 px depending on the theme's rotated transform); win messages fire on every solve: a re-solve after undoing now shows the "shortest possible solution" dialog again — verified as original 2005 behaviour (the messages were wrapped in the same `youvewon` guard as the scoring), fixed by separating the messages from the scoring, which still happens exactly once (`won()` not re-run) — round 4: the status-bar record keeps the **best** solve over all attempts (`solvedinnrofmoves` is display/persistence only, decoupled from the scoring, updated when a re-solve is lower); smoke test: two-column layout, menu-survives-pointer-leave, and a full suboptimal-solve-then-optimal-re-solve case with the dialogs captured |
 
+## Post-modernization backlog (found during play-testing, 2026-12)
+
+- **Dialog text centering**: text in dialog boxes is not perfectly
+  centered, occasionally a few pixels below a button. Root cause:
+  `game.py` (`draw_content`) and parts of `widgets.py` center text by
+  manual arithmetic (`box.centerx - font.size(line)[0]//2`), which
+  ignores rendered-rect metrics; the codebase already uses the correct
+  idiom in one spot (`title.get_rect(center=...)`, game.py ~107).
+  Fix: use `get_rect(center=...)` consistently for blit positioning
+  and derive vertical layout from font metrics (`get_height()` /
+  `get_linesize()` / ascender) rather than ad-hoc offsets. Small,
+  contained, cosmetic — deliberately not fixed before the original
+  author's review.
+
 ## Session-hygiene rules
 
 - A fresh session is needed when the codebase's **shape** changed
