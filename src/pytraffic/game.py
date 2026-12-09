@@ -214,7 +214,7 @@ class Game:
         self.artwork=ArtWork.ArtWork(self)
         self.gamestate=GameState.GameState()
         self.propertybag=PropertyBag.PropertyBag(
-                configfile=np(Misc.default_configfile),
+                configfile=Misc.default_configfile,
                 comment="This is a generated file!")
 
         self.arena=Arena.Arena(self)
@@ -501,6 +501,7 @@ type! Do you want to reset these levels?",
                 self.updateGUI()
 
     def newgame(self):
+        Misc.migrate_legacy_configfile()
         something_bad_happened=0
         try:
             self.default_all()

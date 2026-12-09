@@ -8,16 +8,49 @@ other cars out of the way.
 PyTraffic comes with about 19.000 puzzles ranging from intermediate to
 expert.
 
-Originally written by Michel Van den Bergh (2001-2005), GPL v2+.
+Originally written by Michel Van den Bergh (2001-2005), GPL v2+. This
+tree is the modernized Python 3 codebase: pygame(-ce) UI, pure-Python
+hint solver and pygame.mixer sound. See [MIGRATION.md](MIGRATION.md)
+for what changed and [MILESTONES.md](MILESTONES.md) for the tracker.
 
-## Status
+## Requirements
 
-The Python 2 -> 3 port (M1), the pygame UI rewrite (M2), the
-pygame.mixer sound rewrite (M3) and the pure-Python hint solver (M4)
-are done: the game runs on Python 3 with pygame(-ce), is fully
-playable with sound and music (the original S3M track is shipped as
-OGG), all six original themes, working hints and demo mode, and
-on-the-fly generated Trivial/Easy levels with exactly certified
-difficulty. See [MILESTONES.md](MILESTONES.md) for the tracker; the
-game is started with `python -m pytraffic` (a polished installed
-launcher is M5 scope).
+- Python 3.12+
+- pygame-ce 2.5+ (stock `pygame` works too, but they are mutually
+  exclusive — install exactly one)
+
+## Install & run
+
+```sh
+pip install .            # from a checkout of this repository
+pytraffic                # console entry point
+python -m pytraffic      # equivalent
+```
+
+## Configuration
+
+User settings (theme, solved levels, statistics, music choice, …) are
+saved to the XDG config directory, i.e. `~/.config/pytraffic/config`
+(override the base with `XDG_CONFIG_HOME`). A config file from the old
+layout, `~/.pytraffic`, is imported automatically on first run.
+
+All game data (themes, level database, music, docs) ships inside the
+`pytraffic` package and is resolved through `importlib.resources` —
+there is no data directory to configure.
+
+The browser used for the in-game docs (Help → Show readme) can be
+overridden with the `PYTRAFFICBROWSER` environment variable.
+
+## Development
+
+- Source layout: `src/pytraffic/` (package), `packaging/` (desktop
+  file + icons for distro packagers), `docs/` (original docs and the
+  music provenance), `tests/smoke_test.py` (headless CI smoke test).
+- Run the smoke test from a checkout without installing:
+  `PYTHONPATH=src python tests/smoke_test.py` — it boots the game with
+  the SDL dummy video/audio drivers, so it runs anywhere.
+- CI (`.github/workflows/ci.yml`) builds sdist+wheel, installs the
+  wheel and runs the smoke test on the supported Python versions.
+- The modernization history is documented in
+  [PLAN.md](PLAN.md), [MIGRATION.md](MIGRATION.md) and
+  [MILESTONES.md](MILESTONES.md).

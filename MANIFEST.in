@@ -1,0 +1,18 @@
+# Keep the runtime data in sdists (the wheel side is covered by
+# [tool.setuptools.package-data] in pyproject.toml).
+recursive-include src/pytraffic/themes *
+recursive-include src/pytraffic/doc *
+recursive-include src/pytraffic/libglade *
+recursive-include src/pytraffic/music *
+recursive-include src/pytraffic/sound_test *
+include src/pytraffic/config.db
+include src/pytraffic/ttraffic.levels
+include packaging/applications/*.desktop
+recursive-include packaging/icons *
+recursive-include docs *
+include LICENSE
+include README.md
+include MIGRATION.md
+include MILESTONES.md
+include PLAN.md
+global-exclude __pycache__ *.pyc *.bak

@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytraffic"
+dynamic = ["version"]
+description = "A Python version of the board game Rush Hour, built on pygame"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Michel Van den Bergh", email = "michel.vandenbergh@uhasselt.be" },
+]
+keywords = ["rush-hour", "puzzle", "game", "pygame"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: X11 Applications",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Games/Entertainment :: Puzzle Games",
+]
+dependencies = [
+    "pygame-ce>=2.5",
+]
+
+[project.scripts]
+pytraffic = "pytraffic.main:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pytraffic.__version__" }
+
+# Runtime data ships inside the package (resolved through
+# importlib.resources via Misc.normalize_path, see MIGRATION.md).
+[tool.setuptools.package-data]
+pytraffic = [
+    "config.db",
+    "ttraffic.levels",
+    "doc/*",
+    "libglade/*",
+    "music/*",
+    "sound_test/*",
+    "themes/*/*",
+    "themes/*/*/*",
+]

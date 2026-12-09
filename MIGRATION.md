@@ -177,7 +177,7 @@ Move flow is strictly one-directional: presentation calls
 | `game.py` god-class: 805 lines, one class doing menus (item factory), theme/sound menus, demo mode, easter egg, hint, config save/load, GUI updates | **Leave as is** — it *is* the presentation-orchestration layer; M2 replaces it wholesale. Refactoring gtk code pre-rewrite is wasted motion. |
 | `sdl_mixer.py` ↔ `music.py` circular imports (each imports the other; `music` reachable only as an attribute of `sdl_mixer`) | **Leave** — both files are deleted in M3 (pygame.mixer). M3 session: do not port the circularity. |
 | `hint.py` import-time side effects (module-level try/except, `print` at import, `_hint.init()` on import) | **Leave** — module is rewritten in M4. New solver must have *no* import side effects. |
-| `property_bag.load()` uses `eval()` on config file values (user-owned `~/.pytraffic`) | **Defer to M5** — candidate for config-format migration (e.g. JSON) or a restricted-eval shim. |
+| `property_bag.load()` uses `eval()` on config file values (user-owned `~/.pytraffic`) | **Done in M5** — `ast.literal_eval` (see the M5 addendum). |
 | `misc.py` grab-bag (home dir, path utils, grid math, cygwin check) | **Acceptable** — small, gtk-free; not extreme. |
 
 
@@ -403,6 +403,63 @@ Trivial/Easy solved optimally via the hint button, demo mode won
 Intermediate levels unattended, save/load round trip of a generated
 level (bestyoucando persists), `import pytraffic.hint` is silent.
 
+
+## M5 addendum: packaging & housekeeping (2026-12)
+
+The repo became an installable package and the milestone gates are
+shipped as a headless test.  What replaced what:
+
+| pre-M5                                     | now                                            |
+| ------------------------------------------ | ---------------------------------------------- |
+| raw `src/pytraffic/` tree, no packaging metadata | `pyproject.toml` (setuptools, src layout, version dynamic from `__init__.py`'s `__version__`, `pygame-ce` dependency, GPL-2.0-or-later SPDX) + `MANIFEST.in`; all runtime data declared in `[tool.setuptools.package-data]` |
+| `python -m pytraffic` from a checkout      | unchanged, plus a console entry point: `pytraffic` (`[project.scripts]` → `pytraffic.main:main`) |
+| `normalize_path()` against `os.path.split(os.path.abspath(__file__))[0]` | package root resolved through `importlib.resources.files()`; the `__file__`-based fallback keeps source checkouts (`PYTHONPATH=src`) working |
+| user config in the dotfiles `~/.pytraffic` / `~/.pytraffic_save` | XDG: `$XDG_CONFIG_HOME/pytraffic/config` (+ `config.save` backup; `XDG_CONFIG_HOME` respected).  `Misc.migrate_legacy_configfile()` — called from `Game.newgame()` before the config is read — imports the legacy files once (copy, not move).  `PropertyBag.save()` creates the target directory. |
+| `property_bag.load()` evaluated user-owned values with `eval()` | `ast.literal_eval`: the save file only ever holds `repr()` of literals (str/int/bool/None/list/tuple, including the Python 2-era formats), so parsing is unchanged; a non-literal raises and lands in the game's existing reset-and-backup path, as before.  File format byte-identical. |
+| M2/M4 gate suites were scratch, not shipped | `tests/smoke_test.py` — the headless CI gate |
+
+Details worth recording:
+
+- The smoke test covers every milestone's acceptance bar in
+  miniature: all 30 modules import (M1); the level database parses
+  with directory consistency including the 18,985-level file-size
+  math (M1); a database level is solved along a full optimal solution
+  and Trivial/Easy `findlevel` levels are exactly certified (M4); and
+  the real game boots with the SDL dummy video+audio drivers, all six
+  themes' data files resolve through importlib.resources, the
+  theme-derived window fits the board, a rendered frame has real
+  content, a move+undo round trip works through the real handlers,
+  and the user config round-trips through the XDG path (M2/M3/M5).
+  It runs without pytest; the exit code is the verdict.
+- Headless boot needs `PYTRAFFICBROWSER=true` on a bare CI runner:
+  otherwise `Game.newgame()` opens the modal "I don't seem to know
+  how to display html" warning (no browser on the runner) and
+  `run_modal` would block forever.  `true` exists on PATH, so
+  `can_display_html()` succeeds.  `SDL_VIDEODRIVER=dummy` /
+  `SDL_AUDIODRIVER=dummy` are set the same way.
+- A `signal.alarm` watchdog (300 s) fails the run instead of hanging
+  if some other modal ever pops on an unexpected configuration.
+- Verified locally: `pip install .` builds a 6.1 MB wheel containing
+  all data; the smoke test passes against the installed package
+  (importlib.resources resolving from site-packages) and from the
+  source tree; the `pytraffic` console script boots into the main
+  loop; the sdist ships all data (437 files).
+- CI (`.github/workflows/ci.yml`): build sdist+wheel → install the
+  wheel → run the smoke test on Python 3.12 and 3.13 (the support
+  floor per PLAN.md; the repo itself is developed on 3.15) → uninstall
+  and run it again from the source tree (`PYTHONPATH=src`).
+- `packaging/` (desktop file + icons) is left for distro packagers —
+  pip does not install `/usr/share/applications` entries.  The desktop
+  file's `Exec=pytraffic` now matches the console entry point.
+- The `eval()` calls in `canvas.py`/`artwork.py` on theme
+  `transform`/`basepoints` files stay: that data is shipped in the
+  package and owned by this repo (PLAN.md locked decision).
+- Found while writing the smoke test, no code change needed:
+  Fancy2D and Minimal2D legitimately ship **no `transform` file**
+  (and Minimal2D no `basepoints` either) — `artwork.gettransform()`
+  falls back to `identity_affine` and the basepoint loaders to `None`
+  when the files are missing.  The theme-existence check in the smoke
+  test therefore only requires background + car images.
 
 ## Level system (for reference / Kotlin rewrite)
 

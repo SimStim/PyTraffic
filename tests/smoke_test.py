@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+# PyTraffic -- headless smoke test (the M5 CI gate).
+#
+#     python tests/smoke_test.py
+#
+# Works from a source checkout (PYTHONPATH=src is set up automatically)
+# and from an installed package.  Covers the acceptance bar of the
+# modernization milestones in miniature:
+#
+#   1. every module imports (M1);
+#   2. the shipped level database parses and its directory is
+#      consistent (M1);
+#   3. the pure-Python solver solves a database level along a full
+#      optimal solution and generates exactly certified Trivial/Easy
+#      levels (M4);
+#   4. the real game boots headless (SDL dummy video+audio), renders a
+#      non-trivial frame, all six themes' data files resolve through
+#      importlib.resources, a move+undo round trip works through the
+#      real handlers, and the user config round-trips through the XDG
+#      location (M2/M3/M5).
+#
+# No pytest dependency: the exit code is the verdict.
+
+import os
+import sys
+
+# Headless: SDL never opens a window or audio device.  The browser
+# override prevents the "I don't seem to know how to display html"
+# modal at boot (a bare CI runner has no browser; `true` always exists
+# on PATH, so can_display_html() succeeds).
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+os.environ.setdefault("PYTRAFFICBROWSER", "true")
+
+# A source checkout works without installation.
+_src=os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),"src")
+if os.path.isdir(_src):
+    sys.path.insert(0,_src)
+
+import random
+import signal
+import importlib
+import pkgutil
+
+_failures=[]
+
+def check(name,condition,detail=""):
+    print("%-58s %s %s" % (name,"ok" if condition else "FAIL",detail))
+    if not condition:
+        _failures.append(name)
+
+# A stuck modal dialog must fail the run, not hang CI.
+if hasattr(signal,"alarm"):
+    signal.alarm(300)
+
+import pytraffic
+from pytraffic import misc as Misc
+from pytraffic import board as Board
+from pytraffic import hint as Hint
+from pytraffic import level_file_parser as LevelFileParser
+from pytraffic import level_selector as LevelSelector
+from pytraffic import property_bag as PropertyBag
+
+random.seed(20051209)
+
+# ------------------------------------------------------------- 1. imports
+
+def test_imports():
+    names=[]
+    for mod in pkgutil.iter_modules(pytraffic.__path__):
+        # importing __main__ would start the game
+        if mod.name!="__main__":
+            names.append("pytraffic."+mod.name)
+    ok=True
+    for name in sorted(names):
+        try:
+            importlib.import_module(name)
+        except Exception as e:
+            ok=False
+            print("      import failed: %s (%r)" % (name,e))
+    check("all %d modules import" % len(names),ok)
+
+# ------------------------------------------------------ 2. level database
+
+def test_level_database():
+    lfp=LevelFileParser.LevelFileParser()
+    check("directory bounds 21..52",
+          lfp.minmovestosolution==21 and lfp.mostcomplexsolution==52)
+
+    offsets=[lfp.directory[i] for i in sorted(lfp.directory)
+             if i>=2 and i<=lfp.entriesindirectory+1]
+    check("directory offsets strictly increasing",
+          all(b>a for a,b in zip(offsets,offsets[1:])))
+
+    size=os.path.getsize(Misc.normalize_path("ttraffic.levels"))
+    levels=(size-4*(2+lfp.entriesindirectory))//8
+    check("file size math: 18985 levels",levels==18985,"(%d)" % levels)
+
+    selector=LevelSelector.LevelSelector()
+    # the 52-move band's levels sit between its start offset and EOF
+    size=os.path.getsize(Misc.normalize_path("ttraffic.levels"))
+    band52=(size-selector.tooffset(52))//8
+    check("offsetstotal covers all non-52 levels",
+          selector.offsetstotal(21,52)==levels-band52,
+          "(%d+%d)" % (selector.offsetstotal(21,52),band52))
+
+    board=selector.getboard(offsets[0])
+    ttrafficboard=board.getttrafficboard()
+    red=[c for c in ttrafficboard
+         if c[0]==2 and c[2]]  # unique horizontal car on row 2
+    check("database level parses (red car on exit row)",
+          len(red)==1 and len(ttrafficboard)>=2)
+    return selector,offsets
+
+# --------------------------------------------------------------- 3. solver
+
+def _solve(board):
+    """Play board to the goal with bestmove; return the move count."""
+    moves=0
+    while not board.redcarout():
+        index,row,col=board.findbestmove()
+        if not board.testlegality(index,row,col):
+            return None
+        board.domove(index,row,col)
+        moves+=1
+        if moves>1000:
+            return None
+    return moves
+
+def test_solver(selector,offsets):
+    # full optimal solution of a database level: the move count must
+    # equal bestyoucando-1 (the solver counts the final exit move)
+    offset,bestyoucando,board=selector.randomlevel(21,24,0)
+    moves=_solve(board)
+    check("database level solved optimally (%d moves)" % moves,
+          moves==bestyoucando-1,
+          "(bestyoucando=%d)" % bestyoucando)
+
+    # generated levels must be exactly certified (M4); findlevel's
+    # band is end-exclusive: bestyoucando in [start,end)
+    for name,(b,e) in (("Trivial",(2,8)),("Easy",(8,21))):
+        byc,rows,cols=Hint.findlevel(b,e)
+        moves=_solve(Board.Board((rows,cols)))
+        check("%s level certified (bestyoucando=%d, solved in %d)"
+              % (name,byc,moves),
+              moves==byc-1 and b<=byc<e)
+
+# ----------------------------------------------------- 4. headless game UI
+
+def test_game():
+    import pygame
+    from pytraffic import game as Game
+    from pytraffic import theme_engine as ThemeEngine
+    from pytraffic import widgets
+
+    game=Game.Game()
+
+    # all theme data resolves through importlib.resources
+    engine=game.theme_engine
+    themes=engine.getavailable_themes()
+    ok=len(themes)==6
+    for theme in themes:
+        engine.settheme(theme)
+        for path in (engine.find_background("background"),
+                     engine.find_car_image(1,0,"red")):
+            if not os.path.exists(path):
+                ok=False
+                print("      missing data file for %s: %s" % (theme,path))
+    engine.settheme(themes[0])
+    game.arena.setupboard()
+    game.updateGUI()
+    check("all 6 themes' data files resolve",ok)
+
+    # the theme-derived window fits the board
+    w,h=game.window.get_size()
+    check("window fits the board (%dx%d)" % (w,h),
+          w>=Misc.jamwidth and h>=Misc.jamheight)
+
+    # one offscreen frame with real content (not a flat fill)
+    game.dirty=1
+    game.redraw()
+    surface=pygame.display.get_surface()
+    colors=set()
+    for x in range(0,surface.get_width(),13):
+        for y in range(0,surface.get_height(),13):
+            colors.add(tuple(surface.get_at((x,y)))[:3])
+    check("frame renders (%d distinct colours)" % len(colors),
+          len(colors)>=10)
+
+    # a move and its undo through the real handlers
+    if game.gamestate.redcarout():
+        game.gamestate.new()
+        game.arena.setupboard()
+    # getttrafficboard() returns the live list of car records: copy it
+    before=[list(car) for car in game.gamestate.getttrafficboard()]
+    index,row,col=game.gamestate.findbestmove()
+    check("bestmove is legal",
+          game.gamestate.testlegality(index,row,col))
+    game.arena.domove(index,row,col)
+    game.arena.carlist[index].move(row,col)
+    check("move registered",
+          game.gamestate.nrofmovestaken()==1 and
+          game.gamestate.getttrafficboard()!=before)
+    game.arena.undo()
+    check("undo restores the position",
+          game.gamestate.nrofmovestaken()==0 and
+          game.gamestate.getttrafficboard()==before)
+
+    # user config round-trips through the XDG location
+    game.quit()
+    check("config dir is %s" % Misc.configdir,
+          os.path.isdir(Misc.configdir))
+    check("config file written",os.path.isfile(Misc.default_configfile))
+    bag=PropertyBag.PropertyBag(configfile=Misc.default_configfile)
+    bag.load(all=True)
+    check("config reloads (current_theme=%r)" % bag.get("current_theme"),
+          bag.get("current_theme") in themes)
+
+    pygame.quit()
+
+def main():
+    print("pytraffic %s from %s" % (pytraffic.__version__,
+                                    os.path.dirname(pytraffic.__file__)))
+    test_imports()
+    selector,offsets=test_level_database()
+    test_solver(selector,offsets)
+    test_game()
+    if _failures:
+        print("\nFAILED: %s" % ", ".join(_failures))
+        return 1
+    print("\nAll checks passed.")
+    return 0
+
+if __name__=="__main__":
+    sys.exit(main())

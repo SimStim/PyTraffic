@@ -21,6 +21,7 @@
 ##
 
 from collections import UserDict
+import ast
 import configparser
 import os
 
@@ -35,6 +36,9 @@ class PropertyBag(UserDict):
         self.__configfile=configfile
             
     def save(self):
+        dirname=os.path.dirname(self.__configfile)
+        if dirname:
+            os.makedirs(dirname,exist_ok=True)
         fp=open(self.__configfile,"w")
         if self.__comment!=None:
                 fp.write(";; %s\n" % self.__comment)
@@ -50,7 +54,9 @@ class PropertyBag(UserDict):
         c.read(self.__configfile)
         for key in c.options(self.__title):
             if key!='__name__'  and (all or key in self):
-                item=eval(c.get(self.__title,key))
-                self[key]=item
+# The save file is user-owned; only ever evaluate literals
+# (repr of str/int/list/tuple/...), never arbitrary code. A
+# non-literal raises and the game resets the config, as before.
+                self[key]=ast.literal_eval(c.get(self.__title,key))
         
             

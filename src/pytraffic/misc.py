@@ -35,22 +35,73 @@ def gethomedir():
         home = default_home
     return os.path.abspath(home)
 
-# Runtime root: the directory holding this package's sources (see
+# Runtime root: the directory holding this package's data (see
 # MIGRATION.md). Data files (config.db, themes/, music/, ...) sit
-# next to the modules.
-_package_dir=os.path.split(os.path.abspath(__file__))[0]
+# next to the modules. Resolved through importlib.resources so an
+# installed distribution finds its data wherever pip unpacked it;
+# the __file__ fallback keeps source checkouts (PYTHONPATH=src)
+# working.
+
+def _package_dir():
+    try:
+        from importlib.resources import files
+        root=str(files(__package__))
+        if os.path.isdir(root):
+            return root
+    except Exception:
+        pass
+    return os.path.split(os.path.abspath(__file__))[0]
+
+_package_dir=_package_dir()
 
 def normalize_path(path):
     return os.path.join(_package_dir,path)
 
-default_configfile=os.path.join(gethomedir(),r".pytraffic")
-backup_configfile=os.path.join(gethomedir(),r".pytraffic_save")
+# User configuration lives under XDG_CONFIG_HOME (default ~/.config),
+# in a per-application directory. The pre-XDG files (~/.pytraffic and
+# ~/.pytraffic_save) are imported once by migrate_legacy_configfile()
+# (called from Game.newgame before the config is loaded).
+
+def _config_dir():
+    base=os.environ.get("XDG_CONFIG_HOME") or \
+         os.path.join(gethomedir(),".config")
+    return os.path.join(base,"pytraffic")
+
+configdir=_config_dir()
+default_configfile=os.path.join(configdir,"config")
+backup_configfile=os.path.join(configdir,"config.save")
+
+# legacy (pre-XDG) locations, read-only after the migration
+legacy_configfile=os.path.join(gethomedir(),r".pytraffic")
+legacy_backup_configfile=os.path.join(gethomedir(),r".pytraffic_save")
+
+def ensure_configdir():
+    try:
+        os.makedirs(configdir,exist_ok=True)
+    except OSError:
+        pass
+
+def migrate_legacy_configfile():
+    try:
+        if os.access(legacy_configfile,os.F_OK) and \
+           not os.access(default_configfile,os.F_OK):
+            ensure_configdir()
+            shutil.copyfile(legacy_configfile,default_configfile)
+        if os.access(legacy_backup_configfile,os.F_OK) and \
+           not os.access(backup_configfile,os.F_OK):
+            ensure_configdir()
+            shutil.copyfile(legacy_backup_configfile,backup_configfile)
+    except OSError:
+        pass
+
 default_config_db="config.db"
 
 def save_configfile():
     try:
-        shutil.copyfile(default_configfile,backup_configfile)
-    except:
+        ensure_configdir()
+        if os.access(default_configfile,os.F_OK):
+            shutil.copyfile(default_configfile,backup_configfile)
+    except OSError:
         print("Renaming configfile failed.")
     
 cellheight=50

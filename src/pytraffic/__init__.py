@@ -4,7 +4,8 @@
 # directory holding the sources (/usr/share/pytraffic) as its runtime
 # root. In this layout the same directory is this package directory:
 # themes/, music/, doc/, libglade/, sound_test/, ttraffic.levels and
-# config.db all sit next to the modules, so the modernized
-# normalize_path() resolves against Path(__file__).parent.
+# config.db all sit next to the modules, so normalize_path() resolves
+# the package root through importlib.resources and all data files
+# ship inside the installed distribution (see pyproject.toml).
 
 __version__ = "2.5.4"
