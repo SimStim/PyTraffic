@@ -19,7 +19,7 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import LevelFileParser
+from . import level_file_parser as LevelFileParser
 import random
 
 class LevelSelector:
@@ -89,7 +89,7 @@ class LevelSelector:
     def randomoffset(self,b,e,existing):
         slicedsolvedlevels=self.slicesolvedlevels(b,e)
         availableslots=self.offsetsavailable(b,e,existing)
-        preoffset=b+8*random.randrange(0,availableslots/8)
+        preoffset=b+8*random.randrange(0,availableslots//8)
         if not existing:
             for i in slicedsolvedlevels:
                 if preoffset >= i:
@@ -131,7 +131,7 @@ class LevelSelector:
         endoffset=self.tooffset(maxmoves)
         offset=self.randomoffset(beginoffset,endoffset,existing)
         board=self.getboard(offset)
-        for  p in xrange(minmoves,maxmoves):
+        for  p in range(minmoves,maxmoves):
             directoryentry=\
                             levelfileparser.directory[p -\
                             levelfileparser.minmovestosolution + 2 + 1]
@@ -151,9 +151,9 @@ class LevelSelector:
 # backwards compatibility
 # earlier versions inserted zeroes,
 # eliminate these
-	self.solvedlevels=filter(lambda x:x!=0,self.solvedlevels)
+        self.solvedlevels=[x for x in self.solvedlevels if x!=0]
 
 if __name__=='__main__':
     l=LevelSelector()
-    print l.randomlevel(30,40)
+    print(l.randomlevel(30,40))
 

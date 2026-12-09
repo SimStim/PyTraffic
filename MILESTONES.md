@@ -10,7 +10,7 @@ update this file when a milestone completes.
 | 0 | Restructure to package layout | ✅ done | — | `3cdd6c6` — snake_case files, data in package, config.db updated |
 | 0 | Fix obvious flaws | ✅ done | — | `6d67883` — dead SimpleTestApp removed, TestApp → ThemeEngine, shared mutable default fixed |
 | — | Plan + tracker documented | ✅ done | — | this commit |
-| M1 | Python 3 syntax port | 🚀 in progress | current session OK (mechanical) | |
+| M1 | Python 3 syntax port | ✅ done | this session (per PLAN.md) | `2to3`-class fixes via fissix + manual; imports → explicit relative with old-name aliases; `normalize_path` → package dir; `extra_path.py` deleted. Two real py3 bugs fixed: `ord()` on bytes indexing (level_file_parser), `randrange(0, x/8)` float (level_selector). Leading tabs expanded to spaces (py2 8-col rule) in 16 files. Gate: all 31 modules compile; import smoke: 14 fail on `gtk` (M2 scope), 2 on `_sdl_mixer` (M3 scope), rest clean; logic smoke (config/themes/levels/board/affine) passes |
 | M2 | pygame UI rewrite | ⬜ todo | **fresh session required** | |
 | M3 | sound → pygame.mixer | ⬜ todo | after M2 (same or fresh session) | s3m→OGG conversion |
 | M4 | pure-Python hint solver | ⬜ todo | fresh session; possible any time after M1 | |

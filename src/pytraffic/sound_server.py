@@ -20,12 +20,12 @@
 ##
 
 import os
-import Misc
-import ThemeEngine
-import SoundData
-import Chooser
-import Timer
-import glob,copy
+from . import misc as Misc
+from . import theme_engine as ThemeEngine
+from . import sound_data as SoundData
+from . import chooser as Chooser
+from . import timer as Timer
+import glob, copy
 import stat
 
 np=Misc.normalize_path
@@ -77,9 +77,9 @@ class SoundServer:
     def is_supported(self,filename,use_extensions=1):
         if not os.path.exists(np(filename)):
             return False
-	mode=os.stat(filename)[stat.ST_MODE]
-	if not stat.S_ISREG(mode):
-		return False
+        mode=os.stat(filename)[stat.ST_MODE]
+        if not stat.S_ISREG(mode):
+                return False
         extension=os.path.splitext(filename)[1].lower()
         if use_extensions and self.__supported_dict.get(extension)==True:
             return True
@@ -121,13 +121,13 @@ class SoundServer:
         self.__sound_works=0
         self.__sound_enabled=0
         try:
-            import sdl_mixer as mixer
+            from . import sdl_mixer as mixer
             self.mixer=mixer
             self.mixer.init(frequency=44100)
             self.init_supported()
             if self.is_supported(np('sound_test/tone.ogg')):
                 self.__sound_works=1
-        except Exception,e:
+        except Exception as e:
             self.__last_error=str(e)
 
 

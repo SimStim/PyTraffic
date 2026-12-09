@@ -19,14 +19,14 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import os,sys,string,shutil
+import os, sys, shutil
 
 #Taken from the pysol source.
 
 def gethomedir():
     default_home = os.curdir
     if os.name == "nt": default_home = "c:\\"
-    home = string.strip(os.environ.get("HOME", ""))
+    home = os.environ.get("HOME", "").strip()
     if not home or not os.path.isdir(home):
         if os.name == "nt":
             home = os.environ.get("HOMEDRIVE", "")\
@@ -35,11 +35,13 @@ def gethomedir():
         home = default_home
     return os.path.abspath(home)
 
-exec_dir=os.path.split(sys.argv[0])[0]
-sys.path.insert(0,exec_dir)
+# Runtime root: the directory holding this package's sources (see
+# MIGRATION.md). Data files (config.db, themes/, music/, ...) sit
+# next to the modules.
+_package_dir=os.path.split(os.path.abspath(__file__))[0]
 
 def normalize_path(path):
-    return os.path.join(exec_dir,path)
+    return os.path.join(_package_dir,path)
 
 default_configfile=os.path.join(gethomedir(),r".pytraffic")
 backup_configfile=os.path.join(gethomedir(),r".pytraffic_save")
@@ -49,7 +51,7 @@ def save_configfile():
     try:
         shutil.copyfile(default_configfile,backup_configfile)
     except:
-        print "Renaming configfile failed."
+        print("Renaming configfile failed.")
     
 cellheight=50
 cellwidth=50
@@ -98,7 +100,7 @@ def togridpoint (row,col):
 # works on cygwin 2.3 and 2.4
 
 def isCygwin():
-	return string.find(string.lower(sys.version),'cyg')<>-1	
+        return sys.version.lower().find('cyg')!=-1	
 
 
 def walk(file_list,recursion_depth=None):
@@ -116,7 +118,7 @@ def walk(file_list,recursion_depth=None):
             except:
                 pass
             if l:
-                l=map(lambda x: os.path.join(f,x),l)
+                l=[os.path.join(f,x) for x in l]
                 if recursion_depth:
                     recursion_depth=recursion_depth-1
                 for ff in walk(l,recursion_depth):

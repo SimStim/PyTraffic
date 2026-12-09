@@ -20,8 +20,9 @@
 ##
 
 
-import copy, LevelSelector, Board, History, Hint
-import PropertyBag,Misc
+from . import level_selector as LevelSelector, board as Board, history as History, hint as Hint
+import copy
+from . import property_bag as PropertyBag, misc as Misc
 
 np=Misc.normalize_path
 
@@ -73,8 +74,8 @@ class GameState:
             self.endboard=self.board
             
     def insertinsolvedlevels(self):
-	if not self.dontinsert:
-        	self.levelselector.insertinsolvedlevels(self.offset)
+        if not self.dontinsert:
+                self.levelselector.insertinsolvedlevels(self.offset)
 
     def offsetsavailable(self,type,existing=0):
         if type=='Trivial' or type=='Easy':
@@ -188,7 +189,7 @@ class GameState:
         propertybag['ptversion']=self.ptversion
         propertybag['solvedinnrofmoves']=self.solvedinnrofmoves
         propertybag['dontinsert']=self.dontinsert
-	propertybag['easteregg']=self.easteregg
+        propertybag['easteregg']=self.easteregg
 
     def default_bag(self,propertybag):
         self.history.default_bag(propertybag)
@@ -202,7 +203,7 @@ class GameState:
         propertybag['type']="Intermediate"
         propertybag['solvedinnrofmoves']=0
         propertybag['ptversion']=self.ptversion
-	propertybag['easteregg']=1
+        propertybag['easteregg']=1
         
     def load_bag(self,propertybag):
         self.history.load_bag(propertybag)
@@ -216,7 +217,7 @@ class GameState:
         self.type=propertybag['type']
         self.solvedinnrofmoves=propertybag['solvedinnrofmoves']
         self.dontinsert=propertybag['dontinsert']
-	self.easteregg=propertybag['easteregg']
+        self.easteregg=propertybag['easteregg']
 # feeble attempt at backwards compatibility for earlier versions of the
 # save file
         if self.offset!=0:

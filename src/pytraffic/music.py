@@ -1,4 +1,4 @@
-import sdl_mixer 
+from . import sdl_mixer 
 import _sdl_mixer
 
 _music=None

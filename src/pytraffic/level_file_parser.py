@@ -20,13 +20,13 @@
 ##
 
 import random
-import Misc, Board
+from . import misc as Misc, board as Board
 np=Misc.normalize_path
 
 def readint(fp):
     # make sure we don't get bitten by endiannes.
     r=fp.read(4)
-    return (ord(r[3])<<24)+(ord(r[2])<<16)+(ord(r[1])<<8)+ord(r[0])
+    return (r[3]<<24)+(r[2]<<16)+(r[1]<<8)+r[0]
 
 class LevelFileParser:
     def __init__(self,file=np("ttraffic.levels")):
@@ -42,7 +42,7 @@ class LevelFileParser:
         self.directory[1]=self.mostcomplexsolution
         self.entriesindirectory=self.mostcomplexsolution\
                                  -self.minmovestosolution+2
-        for  i in xrange(1,self.entriesindirectory+1):
+        for  i in range(1,self.entriesindirectory+1):
             self.directory[i+1]=readint(self.fp)
 
     def getboard(self,offset):

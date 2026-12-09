@@ -21,28 +21,28 @@
 
 import gtk
 import pango
-import sys,os,string,copy
+import sys, os, string, copy
 import time
-import PropertyBag
-import Hint
-import Arena,Board,Misc
-import History,BottomBar
-import LevelSelector
-import ConfigParser
-import Timer
-import GameState
-import CondMessageBox
-import Statistics
-import ArtWork
-import ShowHTML
-import SoundServer
-import MusicServer
-import ThemeEngine
-import Canvas
-import SoundData
+from . import property_bag as PropertyBag
+from . import hint as Hint
+from . import arena as Arena, board as Board, misc as Misc
+from . import history as History, bottom_bar as BottomBar
+from . import level_selector as LevelSelector
+import configparser
+from . import timer as Timer
+from . import game_state as GameState
+from . import cond_message_box as CondMessageBox
+from . import statistics as Statistics
+from . import artwork as ArtWork
+from . import show_html as ShowHTML
+from . import sound_server as SoundServer
+from . import music_server as MusicServer
+from . import theme_engine as ThemeEngine
+from . import canvas as Canvas
+from . import sound_data as SoundData
 import traceback
-import MusicChooser
-import SmartLabel
+from . import music_chooser as MusicChooser
+from . import smart_label as SmartLabel
 
 np=Misc.normalize_path
 
@@ -50,15 +50,15 @@ class Game:
     def __init__(self):
         self.callbacks_enabled=0
         self.window=gtk.Window(gtk.WINDOW_TOPLEVEL)
-	self.window.set_icon_from_file(np("libglade/carNred64x64.png"))
+        self.window.set_icon_from_file(np("libglade/carNred64x64.png"))
         self.window.set_title("PyTraffic")
-	self.window.set_resizable(False)
+        self.window.set_resizable(False)
         self.window.connect("delete_event",self.quit)
         self.window.connect("destroy",self.quit)
         vbox=gtk.VBox(False,0)
         self.window.add(vbox)
         sound_menu=self.construct_sound_menu()
-	self.theme_engine=ThemeEngine.ThemeEngine()
+        self.theme_engine=ThemeEngine.ThemeEngine()
         self.create_theme_data()
         theme_menu=self.construct_theme_menu()
         self.menu_items=(
@@ -192,30 +192,30 @@ class Game:
         self.gamestate=GameState.GameState()
         self.propertybag=PropertyBag.PropertyBag(
                 configfile=np(Misc.default_configfile),
-		comment="This is a generated file!")
+                comment="This is a generated file!")
 
         self.arena=Arena.Arena(self)
         vbox.pack_start(self.arena,False,False)
         self.arena.connect("button_press_event",self.stop_demo)
-	self.window.connect("key_release_event",self.stop_demo_key)
+        self.window.connect("key_release_event",self.stop_demo_key)
         self.on=1
         self.clock()
         self.timer=Timer.Timer(interval=1000)
         self.timer.connect("tick",self.clock)
         self.timer.set_running(1)
-	self.demo_timer=Timer.Timer(interval=1500)
+        self.demo_timer=Timer.Timer(interval=1500)
         self.demo_timer.connect("tick",self.demo_step)
-	tree=gtk.glade.XML(np("libglade/AboutDialog.glade"))
-	self.about_dialog=tree.get_widget("AboutDialog")
+        tree=gtk.glade.XML(np("libglade/AboutDialog.glade"))
+        self.about_dialog=tree.get_widget("AboutDialog")
         config_db=PropertyBag.PropertyBag(configfile=np(Misc.default_config_db))
         config_db.load(all=True)
-	self.about_dialog.set_version("%s-%s" % (config_db["version"],
+        self.about_dialog.set_version("%s-%s" % (config_db["version"],
                                                  config_db["release"]))
-	events={"on_AboutDialog_response": self.about_dialog_close,
-		"on_AboutDialog_close": self.about_dialog_close,
-		"on_AboutDialog_delete_event": self.about_dialog_close
-	}	
-	tree.signal_autoconnect(events)
+        events={"on_AboutDialog_response": self.about_dialog_close,
+                "on_AboutDialog_close": self.about_dialog_close,
+                "on_AboutDialog_delete_event": self.about_dialog_close
+        }	
+        tree.signal_autoconnect(events)
         self.callbacks_enabled=1
         self.newgame()
         self.window.show_all()
@@ -240,10 +240,10 @@ class Game:
        
             
     def stop_demo_key(self,widget,event,*args):
-	if not(event.state & gtk.gdk.MODIFIER_MASK) and \
+        if not(event.state & gtk.gdk.MODIFIER_MASK) and \
                event.keyval & 255==27:  # compare with ESC
-		self.demomode=0
-		self.updateGUI()
+                self.demomode=0
+                self.updateGUI()
 
     def stop_demo(self,widget,event,*args):
         self.demomode=0
@@ -341,17 +341,17 @@ class Game:
         ShowHTML.showhtml("doc/sound.htm")
 
     def demo_step(self,timer):
-	if self.gamestate.redcarout():
-		self.new()
-	else:
-		self.hint()
-		if self.gamestate.redcarout():
-			self.doredcarout()
-		
+        if self.gamestate.redcarout():
+                self.new()
+        else:
+                self.hint()
+                if self.gamestate.redcarout():
+                        self.doredcarout()
+                
 
     def enable_easteregg(self,*args):
-    	print "Enabling easter egg"
-    	self.gamestate.easteregg=1
+        print("Enabling easter egg")
+        self.gamestate.easteregg=1
 
     def show_statistics(self,*args):
         if self.callbacks_enabled:
@@ -441,12 +441,12 @@ files.
             self.time_label.set_text(strtime)
 
     def about_dialog_close(self,*args):
-	self.about_dialog.hide()
-	return True
+        self.about_dialog.hide()
+        return True
 
     def about(self,*args):
-       	self.about_dialog.show()
-	return True
+        self.about_dialog.show()
+        return True
  
     def new(self,action=None,menu=None):
             if self.demomode:
@@ -484,14 +484,14 @@ type! Do you want to reset these levels?",
             self.default_all()
             self.propertybag.load()
             self.load_all()
-        except Exception,e:
+        except Exception as e:
             something_bad_happened=1
             last_error=str(e)
-            print ("Exception in newgame",last_error)
-        except Error,e:
+            print(("Exception in newgame",last_error))
+        except Error as e:
             something_bad_happened=1
             last_error=str(e)
-            print ("Error in newgame", last_error)
+            print(("Error in newgame", last_error))
         if something_bad_happened:
             Misc.save_configfile()
             self.default_all()
@@ -543,12 +543,12 @@ PyTraffic reported: """+ShowHTML.last_error(),
     def doredcarout(self):
         if not(self.gamestate.youvewon or self.demomode):
             self.sound_server.play(self.artwork.getapplause())
-	    if self.gamestate.hint==0 and \
+            if self.gamestate.hint==0 and \
              self.gamestate.bestyoucando-1==self.gamestate.nrofmovestaken():
-		CondMessageBox.showinfo(
-			 message="Congratulations...you found the shortest possible solution to this level!",
-			 window=self.window,
-			 disable=self.expertmode)
+                CondMessageBox.showinfo(
+                         message="Congratulations...you found the shortest possible solution to this level!",
+                         window=self.window,
+                         disable=self.expertmode)
             elif self.gamestate.hint==0:
                 CondMessageBox.showinfo(
                          message="Congratulations...you solved this level!",
@@ -560,8 +560,8 @@ PyTraffic reported: """+ShowHTML.last_error(),
                        window=self.window,
                        disable=self.expertmode)
             self.gamestate.won()
-	elif self.demomode:
-		self.gamestate.won()
+        elif self.demomode:
+                self.gamestate.won()
         self.save_all()
         self.updateGUI()
 
@@ -663,8 +663,8 @@ PyTraffic reported: """+ShowHTML.last_error(),
         
         if self.theme_engine.theme_has_sound():  
             self.sound_.set_sensitive(True)
-	else:
-	    self.sound_.set_sensitive(False)
+        else:
+            self.sound_.set_sensitive(False)
             self.sound_.set_active(False)
 
 #        if self.sound_server.has_music():  
@@ -681,9 +681,9 @@ PyTraffic reported: """+ShowHTML.last_error(),
             self.readme_.set_sensitive(False)
             if os.name!='nt':
                 self.soundabout_.set_sensitive(False)
-	if self.demomode:
-            	self.demo_.set_active(True)
-        	self.hint_button.set_sensitive(False)
+        if self.demomode:
+                self.demo_.set_active(True)
+                self.hint_button.set_sensitive(False)
                 self.hint_.set_sensitive(False)
 #                self.arena.set_sensitive(False)
                 self.arena.disable()
@@ -699,8 +699,8 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 self.new_.set_sensitive(False)
                 self.hints.set_text("Demo"),
                 self.hints.modify_bg(gtk.gdk.color_parse("yellow"))
-		self.demo_timer.set_running(1)
-	else:
+                self.demo_timer.set_running(1)
+        else:
             if not(Hint.hint_enabled):
                 self.demo_.set_sensitive(False)
                 self.trivial_.set_sensitive(False)
@@ -747,7 +747,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
             else:
                 self.hints.reset_bg()
             self.demo_timer.set_running(0)
-	self.arena.update_cursors()
+        self.arena.update_cursors()
         self.callbacks_enabled=1
 
     def quit(self,*args):
@@ -761,18 +761,18 @@ PyTraffic reported: """+ShowHTML.last_error(),
 
     def save_all(self):
         self.artwork.save_bag(self.propertybag)
-	self.theme_engine.save_bag(self.propertybag)
+        self.theme_engine.save_bag(self.propertybag)
         self.gamestate.save_bag(self.propertybag)
         self.statisticsdialog.save_bag(self.propertybag)
         self.sound_server.save_bag(self.propertybag)
         self.music_server.save_bag(self.propertybag)
         self.arena.save_bag(self.propertybag)
-	self.propertybag['expertmode']=self.expertmode
+        self.propertybag['expertmode']=self.expertmode
 #        self.propertybag['location']=self.location()
         self.propertybag.save()
 
     def default_all(self):
-    	self.theme_engine.default_bag(self.propertybag)
+        self.theme_engine.default_bag(self.propertybag)
         self.sound_server.default_bag(self.propertybag)
         self.music_server.default_bag(self.propertybag)
         self.artwork.default_bag(self.propertybag)
@@ -780,12 +780,12 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.statisticsdialog.default_bag(self.propertybag)
         self.arena.default_bag(self.propertybag)
 #        self.propertybag['location']=None
-	self.propertybag['expertmode']=0
+        self.propertybag['expertmode']=0
         self.propertybag['demomode']=0
 
     def load_all(self):
         self.callbacks_enabled=0
-	self.theme_engine.load_bag(self.propertybag)
+        self.theme_engine.load_bag(self.propertybag)
         self.sound_server.load_bag(self.propertybag)
         self.music_server.load_bag(self.propertybag)
         self.artwork.load_bag(self.propertybag)
@@ -794,9 +794,9 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.arena.setupboard()
 #        if self.propertybag['location']!=None:
 #            self.window.parse_geometry(self.propertybag['location'])
-	self.expertmode=self.propertybag['expertmode']
+        self.expertmode=self.propertybag['expertmode']
         self.statisticsdialog.load_bag(self.propertybag)
-	self.demomode=0
+        self.demomode=0
         self.callbacks_enabled=1
         self.updateGUI()
 

@@ -23,15 +23,15 @@
 
 
 import sys
-import Misc
+from . import misc as Misc
 import copy
-import CondMessageBox
-import GameState
-import Canvas
+from . import cond_message_box as CondMessageBox
+from . import game_state as GameState
+from . import canvas as Canvas
 import gobject
 import gtk
 
-import Board
+from . import board as Board
 
 
 class Car:
@@ -66,7 +66,7 @@ class Car:
         if event.button!=3:
             return False
         if self.arena.gamestate.easteregg:
-	        self.arena.popup.popup(None,
+                self.arena.popup.popup(None,
                                        None,
                                        None,
                                        event.button,
@@ -90,8 +90,8 @@ class Car:
             else:
 #                self.im.set_cursor(gtk.gdk.Cursor(gtk.gdk.SB_V_DOUBLE_ARROW))
                 self.im.set_cursor(gtk.gdk.Cursor(gtk.gdk.HAND2))
-	else:
-		self.im.set_cursor(None)
+        else:
+                self.im.set_cursor(None)
 
 
     def destroy(self):
@@ -112,8 +112,8 @@ class Car:
 # Written by Jesse Weinstein
 
     def move_a_bit_inner(self,cnt, dest, other, axis):
-	    mu=5
-	    delay_ms=10
+            mu=5
+            delay_ms=10
             if cnt>dest and cnt-mu>=dest:
                 cnt=cnt-mu
             elif cnt<dest and cnt+mu<=dest:
@@ -138,7 +138,7 @@ class Car:
 #    All written by Jesse Weinstein."""
 
     def animated_move(self, row, col): 
-	ox, oy=Misc.togridpoint(self.row, self.col)
+        ox, oy=Misc.togridpoint(self.row, self.col)
         x,y=Misc.togridpoint(row,col)
         if x==ox:
             self.move_a_bit_inner(oy, y, x, 0)
@@ -240,7 +240,7 @@ class Arena(Canvas.Canvas):
             car.enable()
 
     def order(self,*args):
-    	self.gamestate.easteregg=0
+        self.gamestate.easteregg=0
         CondMessageBox.showinfo(message="""This feature is being worked on. Please check in later. ;-)""",
                                 window=self.game.window)
 

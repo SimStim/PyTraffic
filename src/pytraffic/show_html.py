@@ -22,9 +22,8 @@
 import os
 import sys
 import os.path
-import Misc
-import urlparse
-import string
+from . import misc as Misc
+import urllib.parse
 
 np=Misc.normalize_path
 
@@ -32,24 +31,24 @@ np=Misc.normalize_path
 message="To override, point PYTRAFFICBROWSER to your preferred browser"
 
 def sanitize(file_name):
-	return string.replace(file_name,' ',r'\ ')
+        return file_name.replace(' ',r'\ ')
 
 def sanitize_url(url):
-	return string.replace(url,' ','%20')
+        return url.replace(' ','%20')
 
 def which_python(program):
-	if os.path.exists(program):
-		return 1
-	path=string.split(os.environ['PATH'],":")
-	for dir in path:
-		abs_path=os.path.join(dir,program)
-		if os.path.exists(abs_path):
-			return 1
-	return 0
+        if os.path.exists(program):
+                return 1
+        path=os.environ['PATH'].split(":")
+        for dir in path:
+                abs_path=os.path.join(dir,program)
+                if os.path.exists(abs_path):
+                        return 1
+        return 0
 
 def program_present(program):
     if os.name=='posix':
- 	return which_python(program)
+        return which_python(program)
     else:
         return 0
 
@@ -62,7 +61,7 @@ def showhtml_mozilla(file):
         os.system('mozilla -remote \
              "openfile('+os.path.abspath(np(file))+',new-window)"')
     else:
-	url=sanitize_url('file://'+os.path.abspath(np(file)))
+        url=sanitize_url('file://'+os.path.abspath(np(file)))
         os.system('mozilla '+url+' &')
 
 def showhtml_firefox(file):
@@ -74,25 +73,25 @@ def showhtml_firefox(file):
         os.system('firefox -remote \
               "openfile('+os.path.abspath(np(file))+',new-window)"')
     else:
-	url=sanitize_url('file://'+os.path.abspath(np(file)))
+        url=sanitize_url('file://'+os.path.abspath(np(file)))
         os.system('firefox '+url+' &')
 
 def showhtml_program(program,file,terminal=0):
     program=sanitize(program)
     url=sanitize_url('file://'+os.path.abspath(np(file)))
     if not terminal:
-	os.system(program+" "+url+' &')
+        os.system(program+" "+url+' &')
     else:
-	os.system('xterm -sb -e '+program+" "+url+' &')
+        os.system('xterm -sb -e '+program+" "+url+' &')
 
 def showhtml_nt(file):
     sanitized_url=sanitize_url("file://"+os.path.abspath(np(file)))
     url="file://"+os.path.abspath(np(file))
     if sys.version[:3]>='2.0':
-       print "Starting " + url
+       print("Starting " + url)
        os.startfile(url)
     else:
-	os.system("start "+sanitized_url)
+        os.system("start "+sanitized_url)
 
 def showhtml_dummy(file):
     pass
@@ -106,48 +105,48 @@ def init_showhtml():
     if os.name=="nt":
         showhtml=showhtml_nt
     elif Misc.isCygwin():
-	if program_present('lynx'):	
-		print "Using lynx as browser"
-		showhtml=lambda file:showhtml_program('lynx',file,1)
-	else:
-	        _can_display_html=0
-	        _last_error="Please install lynx. Other browsers are broken\
+        if program_present('lynx'):	
+                print("Using lynx as browser")
+                showhtml=lambda file:showhtml_program('lynx',file,1)
+        else:
+                _can_display_html=0
+                _last_error="Please install lynx. Other browsers are broken\
 on Cygwin. Sorry."
-    elif os.environ.has_key('PYTRAFFICBROWSER'):
+    elif 'PYTRAFFICBROWSER' in os.environ:
         program=os.environ['PYTRAFFICBROWSER']
         if program_present(program):
             showhtml=lambda file, program=program:showhtml_program(program,
                                                                    file)
-            print "Using "+program+" as browser"
+            print("Using "+program+" as browser")
         else:
             _can_display_html=0
             _last_error=repr(program)+" does not exist"
             showhtml=showhtml_dummy
     elif program_present('firefox'):
-            print "Using firefox as browser"
+            print("Using firefox as browser")
             showhtml=showhtml_firefox
     elif program_present('mozilla'):
-            print "Using mozilla as browser"
+            print("Using mozilla as browser")
             showhtml=showhtml_mozilla
     elif program_present('konqueror'):
-            print "Using konqueror as browser"
+            print("Using konqueror as browser")
             showhtml=lambda file:showhtml_program('konqueror',file)
     elif program_present('galeon'):
-            print "Using galeon as browser"
+            print("Using galeon as browser")
             showhtml=lambda file:showhtml_program('galeon',file)
     elif program_present('opera'):
-            print "Using opera as browser"
+            print("Using opera as browser")
             showhtml=lambda file:showhtml_program('opera',file)
     elif program_present('netscape'):
-            print "Using netscape as browser"
+            print("Using netscape as browser")
             showhtml=lambda file:showhtml_program('netscape',file)
     elif program_present('lynx'):
-	    print "Using lynx as browser"
+            print("Using lynx as browser")
             showhtml=lambda file:showhtml_program('lynx',file,1)
     else:
         _can_display_html=0
         _last_error="None of the standard browsers seem to work"
-    print message
+    print(message)
 
 
 def can_display_html():

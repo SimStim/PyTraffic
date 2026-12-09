@@ -20,9 +20,9 @@
 ##
 
 import gtk
-import ImageCache
-import Affine2D
-import ThemeEngine
+from . import image_cache as ImageCache
+from . import affine_2d as Affine2D
+from . import theme_engine as ThemeEngine
 import math
 
 DUMMY=0
@@ -165,7 +165,7 @@ class CanvasItem:
         return False
 
     def connect(self,event_type,function):
-        if not self.event_handlers.has_key(event_type):
+        if event_type not in self.event_handlers:
             self.event_handlers[event_type]=[function]
         else:
             self.event_handlers[event_type].append(function)
@@ -176,7 +176,7 @@ class CanvasItem:
         elif  event_type=="leave_notify_event":
             self.canvas.window.set_cursor(None)
             
-        if not self.event_handlers.has_key(event_type):
+        if event_type not in self.event_handlers:
             return False
         else:
             handled=False
@@ -340,10 +340,10 @@ class Canvas(gtk.DrawingArea):
         self.event_handlers={}
         self.mb=SmartRectangle(0,0,0,0)
         self.set_world_to_screen_transform(Affine2D.identity_affine)
-	
+        
     def refresh(self,clip_rectangle):
-	if self.window:
-		self.window.invalidate_rect(clip_rectangle,False)
+        if self.window:
+                self.window.invalidate_rect(clip_rectangle,False)
 
 # Note the nature of the "set_size_request".
 # As stated above we ignore things with negative coordinates.
@@ -402,19 +402,19 @@ class Canvas(gtk.DrawingArea):
             return
         if not clip_rectangle:
             clip_rectangle=self.default_clip_rectangle
-	self.window.begin_paint_rect(clip_rectangle)
+        self.window.begin_paint_rect(clip_rectangle)
         self.window.draw_rectangle(self.get_style().white_gc,
                           True, clip_rectangle.x, clip_rectangle.y,
                                    clip_rectangle.width, clip_rectangle.height)
         for object in self.objects:
 
             object.draw(clip_rectangle)
-	self.window.end_paint()
+        self.window.end_paint()
 
 # (x_screen,y_screen) are screen coordinates
     def find_object(self,x_screen,y_screen):
         count=len(self.objects)
-        for i in xrange(0,count):
+        for i in range(0,count):
             object=self.objects[count-1-i]
             if object.contains(x_screen,y_screen):
                 return object
@@ -427,13 +427,13 @@ class Canvas(gtk.DrawingArea):
 
 
     def connect(self,event_type,function):
-        if not self.event_handlers.has_key(event_type):
+        if event_type not in self.event_handlers:
             self.event_handlers[event_type]=[function]
         else:
             self.event_handlers[event_type].append(function)
     
     def handle_event(self,event_type,event):
-        if not self.event_handlers.has_key(event_type):
+        if event_type not in self.event_handlers:
             return False
         else:
             handled=False
@@ -546,13 +546,13 @@ class Canvas(gtk.DrawingArea):
         
 
 
-import Timer
+from . import timer as Timer
 
 class TestApp:
     def __init__(self):
         window=gtk.Window(gtk.WINDOW_TOPLEVEL)
         window.set_title("PyTraffic")
-	window.set_resizable(False)
+        window.set_resizable(False)
         window.connect("delete_event",self.quit)
         window.connect("destroy",self.quit)
         self.canvas=Canvas()
@@ -614,7 +614,7 @@ class TestApp:
         return True
 
     def enddrag(self,widget,event):
-        print "Well done!"
+        print("Well done!")
         return True
 
     def move_image(self,*args):

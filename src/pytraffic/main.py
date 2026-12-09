@@ -1,8 +1,7 @@
-import extra_path
 import os
 import sys
 os.environ['LANG']='C'
 import gtk
-import Game
+from . import game as Game
 Game.Game()
 gtk.main()

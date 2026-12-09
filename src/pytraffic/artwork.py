@@ -21,13 +21,13 @@
 ##
 
 
-import sys,glob,random,os
-import ImageCache
-import SoundCache
-import Misc
+import sys, glob, random, os
+from . import image_cache as ImageCache
+from . import sound_cache as SoundCache
+from . import misc as Misc
 import copy
-import Chooser
-import Affine2D
+from . import chooser as Chooser
+from . import affine_2d as Affine2D
 
 
 np=Misc.normalize_path
@@ -36,14 +36,14 @@ np=Misc.normalize_path
 class ArtWork:
     def __init__(self,root):
         self.image_cache=ImageCache.ImageCache()
-	self.theme_engine=root.theme_engine
+        self.theme_engine=root.theme_engine
         self.sound_server=root.sound_server
         self.sound_cache=SoundCache.SoundCache(self.sound_server)
 
     def load_bag(self,propertybag):
         self.saved_list=propertybag['saved_list']
         self.saved_background=propertybag['background']
-	self.theme_change()
+        self.theme_change()
  
     def save_bag(self,propertybag):
         propertybag['saved_list']=self.new_saved_list
@@ -54,7 +54,7 @@ class ArtWork:
         propertybag['background']=''
 
     def theme_change(self):
-    	if self.sound_server.sound_works() and \
+        if self.sound_server.sound_works() and \
            self.theme_engine.theme_has_sound():
             self.applause_clip=self.sound_cache.getsound(\
                             self.theme_engine.find_sound("applause"))
@@ -99,14 +99,14 @@ class ArtWork:
             self.saved_background=''
         else:
             self.last_background=self.bg_chooser.get()
-	try:
-        	image=self.image_cache.getimage(\
+        try:
+                image=self.image_cache.getimage(\
                      self.theme_engine.find_background(self.last_background))
-	except:
-		print "Background image in save file does not exist"
-		print "Using place holder"
-		self.last_background=self.bg_chooser.get()
-		image=self.image_cache.getimage(\
+        except:
+                print("Background image in save file does not exist")
+                print("Using place holder")
+                self.last_background=self.bg_chooser.get()
+                image=self.image_cache.getimage(\
                         self.theme_engine.find_background(self.last_background))
         if not self.background_basepoints:
             return (image,(0,0))
@@ -122,7 +122,7 @@ class ArtWork:
 
 
     def getapplause(self):
-    	if self.sound_server.sound_works() and \
+        if self.sound_server.sound_works() and \
            self.theme_engine.theme_has_sound():
             return self.applause_clip
         else:
@@ -154,7 +154,7 @@ class ArtWork:
                             self.car_basepoints[\
                                    os.path.basename(filename)])
         except:
-            print "Using place holder for %s" % filename
+            print("Using place holder for %s" % filename)
             filename=self.theme_engine.find_car_image(horizontal,
                                                          truck,
                                                          '0')
@@ -168,7 +168,7 @@ class ArtWork:
 
 
 
-    	if self.sound_server.sound_works() and \
+        if self.sound_server.sound_works() and \
            self.theme_engine.theme_has_sound():
            try:
                filename_horn=self.theme_engine.find_sound(\
@@ -202,7 +202,7 @@ class ArtWork:
                             self.car_basepoints[\
                                    os.path.basename(filename)])
         except:
-            print "Using a place holder for %s." % filename
+            print("Using a place holder for %s." % filename)
             filename=self.theme_engine.find_car_image(horizontal=1,
                                                          truck=0,
                                                          type='0')
@@ -215,7 +215,7 @@ class ArtWork:
 
                 
                 
-    	if self.sound_server.sound_works() and \
+        if self.sound_server.sound_works() and \
            self.theme_engine.theme_has_sound():
            try:
                filename_horn=self.theme_engine.find_sound('carhornred')

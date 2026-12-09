@@ -22,7 +22,7 @@
 
 import gtk
 import pango
-import SmartLabel
+from . import smart_label as SmartLabel
 
 
 class BottomBarItem(SmartLabel.SmartLabel):

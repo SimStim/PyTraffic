@@ -1,5 +1,5 @@
 import _sdl_mixer
-import music
+from . import music
 
 class sdl_mixer_error(RuntimeError):
     pass

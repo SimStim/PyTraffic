@@ -20,7 +20,7 @@
 ##
 
 import gtk
-import Cache
+from . import cache as Cache
 
 class ImageCache(Cache.Cache):
     def __init__(self):
