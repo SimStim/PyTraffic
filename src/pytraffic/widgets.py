@@ -435,6 +435,9 @@ class MenuBar(Widget):
             label=strip_mnemonic(path.rsplit("/",1)[1])
             if kind=="<Separator>":
                 item=MenuItem(path,"",None,None,"separator")
+            elif kind=="<ColumnBreak>":
+                # the dropdown continues in a new column here
+                item=MenuItem(path,"",None,None,"columnbreak")
             elif kind=="<RadioItem>":
                 item=MenuItem(path,label,callback,action,"radio",accel)
                 item.radio_group=item
@@ -473,10 +476,13 @@ class MenuBar(Widget):
     def _row_height(self,item):
         if item.kind=="separator":
             return 9
+        if item.kind=="columnbreak":
+            return 0
         return self.font_obj.get_height()+8
 
     # The dropdown is split into side-by-side columns when it would be
-    # taller than the window (the Settings menu holds 28 rows).
+    # taller than the window (the Settings menu holds 28 rows).  A
+    # <ColumnBreak> item forces the split at its position.
     def _columns(self):
         available=self.max_menu_height or 100000
         columns=[]
@@ -484,6 +490,12 @@ class MenuBar(Widget):
         height=0
         for child in self.open_item.children:
             row_h=self._row_height(child)
+            if child.kind=="columnbreak":
+                if current:
+                    columns.append(current)
+                current=[]
+                height=0
+                continue
             if current and height+row_h>available:
                 columns.append(current)
                 current=[]

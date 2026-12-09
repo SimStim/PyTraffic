@@ -285,7 +285,9 @@ def test_game():
     check("canvas border around the board (%d px)" % border,
           bbox.x>=border-4 and bbox.y>=border-4 and
           game.arena.size[0]>=bbox.x+bbox.width+border-2 and
-          game.arena.size[1]>=bbox.y+bbox.height+border-2)
+          game.arena.size[1]>=bbox.y+bbox.height+border-2,
+          "(bbox=(%d,%d,%d,%d) size=%s)" % (bbox.x,bbox.y,bbox.width,
+                                            bbox.height,game.arena.size))
 
     # the canvas centres when the window is larger than needed
     old_origin=game.canvas_origin()
@@ -305,6 +307,25 @@ def test_game():
     game.menubar.open_item=None
     check("settings dropdown fits the window",
           menu_bottom<=game.window.get_height())
+
+    # ... and is split at the forced column break before "Sound"
+    game.menubar.open_item=game.menubar.get_item('/Settings')
+    columns=game.menubar._columns()
+    game.menubar.open_item=None
+    check("settings dropdown has two columns, second starts with Sound",
+          len(columns)==2 and
+          len(columns[0])>0 and len(columns[1])>0 and
+          columns[1][0].label=="Sound")
+
+    # an open menu survives the pointer leaving the window (only a
+    # drag in progress is released)
+    game.menubar.open_item=game.menubar.get_item('/File')
+    if pygame.WINDOWLEAVE is not None:
+        pygame.event.post(pygame.event.Event(pygame.WINDOWLEAVE))
+        game.pump()
+    check("menu stays open when the pointer leaves",
+          game.menubar.open_item is not None)
+    game.menubar.close()
 
     # the statistics panel opens, toggles and closes (its Close
     # button needs the UP event -- it used to never fire, leaving

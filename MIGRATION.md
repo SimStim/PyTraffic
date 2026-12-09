@@ -549,9 +549,24 @@ design and now harmless, since the panel can actually be closed.
 
 `Canvas` gained a `padding` (extra white margin on the right/bottom;
 `Canvas.draw` fills its surface white) and `Arena.setupboard` shifts
-the world by `Arena.BORDER` (24 px) so the left/top get the same
-margin — the board image floats on a white frame, and the whole
-canvas (and with it the window) grows accordingly.
+the world so the left/top get the same margin — the board image
+floats on a white frame, and the whole canvas (and with it the
+window) grows accordingly.  The shift is 24 **screen** pixels: the
+border length is divided by the theme transform's scale (square root
+of its determinant), since a fixed *world*-space shift would render
+14–21 px depending on the theme.
+
+### Menus: pointer-leave no longer closes; Settings is two-column
+
+- `WINDOWLEAVE` only releases a drag in progress now (`abort_drag`);
+  an open **menu stays open** when the pointer leaves the window
+  (only minimize/focus loss still reset everything, `reset_input`).
+- The Settings dropdown is split at a **forced column break** before
+  the "Sound" checkbox (new `<ColumnBreak>` item-factory kind in
+  `widgets.MenuBar`; zero-height, never drawn or hit), replacing the
+  separator there.  Column 1 is Difficulty/Warnings/Theme, column 2
+  is Sound/Music/Choose Music/Sound output — the sound options are no
+  longer broken up by the overflow rollover.
 
 ### UI text too small
 

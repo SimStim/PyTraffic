@@ -63,8 +63,8 @@ _WINDOW_REPAINT_EVENTS=tuple(filter(None,(
     getattr(pygame,"WINDOWFOCUSGAINED",None))))
 _WINDOW_RESET_EVENTS=tuple(filter(None,(
     getattr(pygame,"WINDOWMINIMIZED",None),
-    getattr(pygame,"WINDOWFOCUSLOST",None),
-    getattr(pygame,"WINDOWLEAVE",None))))
+    getattr(pygame,"WINDOWFOCUSLOST",None))))
+_WINDOW_LEAVE_EVENT=getattr(pygame,"WINDOWLEAVE",None)
 _WINDOW_CLOSE_EVENT=getattr(pygame,"WINDOWCLOSE",None)
 
 
@@ -161,7 +161,7 @@ class Game:
             ("/Settings/Dummy",None,None,0,"<Separator>"),
             ("/Settings/_Warnings",None,self.setwarningsmode,0,"<CheckItem>"))\
             + theme_menu +\
-            (("/Settings/Dummy",None,None,0,"<Separator>"),
+            (("/Settings/Dummy",None,None,0,"<ColumnBreak>"),
             ("/Settings/_Sound",None,self.setsound,0,"<CheckItem>"),
             ("/Settings/_Music",None,self.setmusic,0,"<CheckItem>"),
              ("/Settings/_Choose Music",None,self.choosemusic,0,None))\
@@ -943,10 +943,17 @@ PyTraffic reported: """+ShowHTML.last_error(),
             self.quit()
             return
         if event.type in _WINDOW_RESET_EVENTS:
-# focus stolen / window minimized / pointer left the window: any
-# half-finished drag would otherwise stick (its button-up may never
-# arrive), and the open menu would swallow all clicks
+# focus stolen / window minimized: any half-finished drag would
+# otherwise stick (its button-up may never arrive), and the open
+# menu would swallow all clicks
             self.reset_input()
+            return
+        if _WINDOW_LEAVE_EVENT is not None and \
+           event.type==_WINDOW_LEAVE_EVENT:
+# the pointer left the window: release a drag in progress (its
+# button-up may be lost), but keep menus open -- that is the
+# intuitive behaviour
+            self.abort_drag()
             return
         if event.type in _WINDOW_REPAINT_EVENTS:
 # the framebuffer is not guaranteed to survive a minimize/restore or
@@ -1020,6 +1027,12 @@ PyTraffic reported: """+ShowHTML.last_error(),
         menu highlight) and force a repaint."""
         if self.menubar.open_item:
             self.menubar.close()
+        self.abort_drag()
+
+    def abort_drag(self):
+        """Release a drag in progress and un-press toolbar buttons,
+        but leave menus alone (used when the pointer leaves the
+        window)."""
         for button in self.toolbar.buttons:
             button.pressed=False
         self.arena.release_selection()

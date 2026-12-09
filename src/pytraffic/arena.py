@@ -30,6 +30,7 @@ from . import cond_message_box as CondMessageBox
 from . import canvas as Canvas
 from . import affine_2d as Affine2D
 from . import timer as Timer
+import math
 
 
 class Car:
@@ -261,12 +262,17 @@ class Arena(Canvas.Canvas):
             index=index+1
             self.carlist.append(c)
         self.pack()
-# white border around the board: shift the whole world to make room
+# white border around the board, wanted in *screen* pixels: the theme
+# transforms scale the world, so convert the border through the
+# transform's scale (sqrt of the determinant).  The shift makes room
 # on the left/top; _update_mb (with Canvas.padding) adds the border
-# on the right/bottom
+# on the right/bottom.
+        a11,a12,a21,a22=self.world_to_screen[0:4]
+        scale=math.sqrt(abs(a11*a22-a12*a21)) or 1.0
+        border=self.BORDER/scale
         self.set_world_to_screen_transform(
             Affine2D.multiply_affine(
-                Affine2D.translation_affine((self.BORDER,self.BORDER)),
+                Affine2D.translation_affine((border,border)),
                 self.world_to_screen))
         for object in self.objects:
             object._add(self,object.x,object.y,object.tag)
