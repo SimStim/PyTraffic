@@ -1,0 +1,7 @@
+[Main]
+default_playlist=['music/Ranger_Song.s3m']
+default_music_path=['music']
+theme_search_path=['themes']
+themes=['themes/DeLuxe3DLowRes', 'themes/DeLuxe3D', 'themes/Fancy2D', 'themes/Blocks', 'themes/Minimal2D', 'themes/FancyRotated']
+version='2.5.4'
+release='3'
