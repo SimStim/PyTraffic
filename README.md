@@ -12,7 +12,10 @@ Originally written by Michel Van den Bergh (2001-2005), GPL v2+.
 
 ## Status
 
-This repository currently holds the original Python 2 sources from the
-2.5.4 RPMs, restructured into a modern package layout (see
-[MIGRATION.md](MIGRATION.md)). The code does not run on modern Python
-yet; the Python 2 -> 3 port is the next milestone.
+The Python 2 -> 3 port (M1) and the pygame UI rewrite (M2) are done:
+the game runs on Python 3 with pygame(-ce), is fully playable, and
+ships all six original themes. Sound/music still uses the old
+`_sdl_mixer` C extension binding and is therefore disabled until M3
+replaces it with `pygame.mixer`; the hint/demo features are disabled
+until the pure-Python solver lands in M4. See
+[MILESTONES.md](MILESTONES.md) for the tracker.

@@ -19,104 +19,145 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
+## pygame rewrite (M2): the libglade MusicDialog and MusicBrowser
+## become two overlay dialogs.  The gtk file browser is replaced by a
+## simple list-based browser (directories first, ".." to go up).
 
 import os
 from . import misc as Misc
-import gtk
-import gtk.glade
-import gobject
+import pygame
+from . import widgets
 from . import chooser as Chooser
 
-np=Misc.normalize_path
 
-class MusicChooser:
+class MusicBrowserDialog(widgets.Dialog):
+    """Replaces the glade MusicBrowser window."""
 
-    def __init__(self,theme_engine,music_server):
-        settings=gtk.settings_get_default()
-        tree=gtk.glade.XML(np("libglade/MusicDialog.glade"))
-        self.dialog=tree.get_widget("ChooseMusicDialog")
-        self.chosen_location=tree.get_widget("chosen_location")
-        self.browse_button=tree.get_widget("browse_button")
-        self.advanced_button=tree.get_widget("advanced_button")
-        self.shuffle_button=tree.get_widget("shuffle_button")
-        self.recursive_button=tree.get_widget("recursive_button")
-        self.use_extensions_button=tree.get_widget("use_extensions_button")
-        self.browse_image=tree.get_widget("browse_image")
-        self.default_image=tree.get_widget("default_image")
-        if not settings.get_property("gtk_button_images"):
-                self.browse_image.destroy()
-                self.default_image.destroy()
-        
-        events={"on_browse_button_clicked" : self.browse,
-              "on_default_button_clicked": self.default,
-              "on_cancel_button_clicked" : self.cancel,
-              "on_ok_button_clicked"     : self.ok,
-              "on_chosen_location_activate" : self.ok,
-              "on_ChooseMusicDialog_delete_event" : self.cancel}
-        tree.signal_autoconnect(events)
+    def __init__(self):
+        widgets.Dialog.__init__(self,"Select a music file or directory")
+        self.listbox=widgets.ListBox(self._activate)
+        self.listbox.rect.w=380
+        self.listbox.rect.h=260
+        self.add_button("Cancel",self._cancel)
+        self.add_button("Select",self._select)
+        self.path=None
+
+    def select_filename(self,path):
+        path=os.path.abspath(path)
+        if os.path.isfile(path):
+            self.current=os.path.dirname(path)
+        else:
+            self.current=path
+        self._fill()
+
+    def _fill(self):
+        entries=[".."]
+        try:
+            names=sorted(os.listdir(self.current),key=str.lower)
+        except OSError:
+            names=[]
+        for name in names:
+            full=os.path.join(self.current,name)
+            if name.startswith("."):
+                continue
+            if os.path.isdir(full):
+                entries.append(name+"/")
+            else:
+                entries.append(name)
+        self.listbox.set_entries(entries)
+
+    def _activate(self,listbox):
+        selection=listbox.get_selected()
+        if not selection:
+            return
+        if selection=="..":
+            self.current=os.path.dirname(self.current)
+        else:
+            candidate=os.path.join(self.current,selection)
+            if os.path.isdir(candidate):
+                self.current=candidate
+            else:
+                self.path=candidate
+                self.close(True)
+                return
+        self._fill()
+
+    def _cancel(self,button):
+        self.close(False)
+
+    def _select(self,button):
+        selection=self.listbox.get_selected()
+        if selection:
+            if selection=="..":
+                self.current=os.path.dirname(self.current)
+                self._fill()
+            else:
+                self.path=os.path.join(self.current,selection)
+                self.close(True)
+
+    def content_height(self,width):
+        return self.listbox.rect.h+10
+
+    def draw_content(self,surface,box):
+        title_h=self.font_obj.get_height()+8
+        self.listbox.rect.topleft=(box.x+14,box.y+title_h+8)
+        self.listbox.draw(surface)
+
+
+class MusicChooser(widgets.Dialog):
+    """Replaces the glade MusicDialog window."""
+
+    def __init__(self,theme_engine,music_server,game=None):
+        widgets.Dialog.__init__(self,"Choose music")
         self.theme_engine=theme_engine
         self.music_server=music_server
-        self.create_browser()
-        self.myloop=gobject.MainLoop()
+        self.game=game
+        self.chosen_location=widgets.Entry(width=360,
+                                           on_activate=self._ok_entry)
+        self.advanced_button=None
+        self.shuffle_button=widgets.CheckButton("Shuffle")
+        self.recursive_button=widgets.CheckButton("Recursive")
+        self.use_extensions_button=widgets.CheckButton(" Cache extensions")
+        self.add_button("Cancel",self._cancel)
+        self.add_button("OK",self._ok)
+        self.add_button("Default",self._default)
+        self.add_button("Browse",self._browse)
+        self.rect.w=440
+        self.browser=MusicBrowserDialog()
 
-    def create_browser(self):
-        tree1=gtk.glade.XML(np("libglade/MusicBrowser.glade"))
-        events1={"on_music_browser_cancel_button_clicked" :
-                 self.music_browser_cancel,
-                 "on_music_browser_open_button_clicked" :
-                 self.music_browser_open,
-                 "on_music_browser_select_button_clicked" :
-                 self.music_browser_select,
-                 "on_MusicBrowser_delete_event":
-                 self.music_browser_cancel,
-                 "on_MusicBrowser_close":
-                 self.music_browser_cancel,
-                 "on_MusicBrowser_response":
-                 self.music_browser_response}
-        tree1.signal_autoconnect(events1)
-        self.music_browser=tree1.get_widget("MusicBrowser")
-                
-        
     def run(self):
-        self.browse_button.grab_focus()
-        self.advanced_button.set_expanded(False)
-        self.chosen_location.set_text(\
+        self.chosen_location.set_text(
             os.path.abspath(self.music_server.get_music_path()))
-        if self.music_server.get_strategy()==Chooser.RANDOM:
-            self.shuffle_button.set_active(1)
-        else:
-            self.shuffle_button.set_active(0)
-        if self.music_server.get_recursive():
-            self.recursive_button.set_active(1)
-        else:
-            self.recursive_button.set_active(0)
-        if self.music_server.get_use_extensions():
-            self.use_extensions_button.set_active(1)
-        else:
-            self.use_extensions_button.set_active(0)
-        self.dialog.show_all()
-        self.myloop.run()
+        self.chosen_location.focused=True
+        self.shuffle_button.set_active(
+            self.music_server.get_strategy()==Chooser.RANDOM)
+        self.recursive_button.set_active(
+            self.music_server.get_recursive())
+        self.use_extensions_button.set_active(
+            self.music_server.get_use_extensions())
+        widgets.run_modal(self,self.game)
+        self.chosen_location.focused=False
 
-    def browse(self, *args):
-        path=os.path.abspath(self.chosen_location.get_text())
-        self.music_browser.select_filename(path)
-        self.music_browser.run()
-        return True
+    def _browse(self,*args):
+        self.chosen_location.focused=False
+        self.browser.select_filename(self.chosen_location.get_text())
+        result=widgets.run_modal(self.browser,self.game)
+        if result and self.browser.path:
+            self.chosen_location.set_text(os.path.abspath(self.browser.path))
 
-    def default(self, *args):
-        self.chosen_location.set_text(\
+    def _default(self,*args):
+        self.chosen_location.set_text(
             os.path.abspath(self.theme_engine.default_music_path()[0]))
         self.use_extensions_button.set_active(True)
         self.music_server.set_use_extensions(True)
-        return True
-        
 
-    def cancel(self, *args):
-        self.dialog.hide()
-        self.myloop.quit()
-        return True
+    def _cancel(self,*args):
+        self.close(False)
 
-    def ok(self, *args):
+    def _ok_entry(self,entry):
+        self._ok()
+
+    def _ok(self,*args):
         if self.shuffle_button.get_active():
             self.music_server.set_strategy(Chooser.RANDOM)
         else:
@@ -131,25 +172,25 @@ class MusicChooser:
             self.music_server.set_use_extensions(False)
         path=self.chosen_location.get_text()
         self.music_server.load([path])
-        self.cancel()
-        return True
+        self.close(True)
 
-    def music_browser_cancel(self,*args):
-        self.music_browser.hide()
-        return True
+    def content_height(self,width):
+        return (self.chosen_location.rect.h+
+                3*(self.shuffle_button.rect.h+6)+52)
 
-    def music_browser_response(self,*args):
-        return True
-        
-    def music_browser_open(self,*args):
-        selection=self.music_browser.get_filename()
-        if selection and not os.path.isdir(selection):
-            self.music_browser_select()
-        return True
-
-    def music_browser_select(self,*args):
-        selection=self.music_browser.get_filename()
-        if selection:
-                self.chosen_location.set_text(selection)
-                self.music_browser_cancel()
-        return True
+    def draw_content(self,surface,box):
+        title_h=self.font_obj.get_height()+8
+        y=box.y+title_h+10
+        hint=self.small_font.render(
+            "Select either a single file or a single directory.",
+            True,(90,90,90))
+        surface.blit(hint,(box.x+14,y))
+        y+=hint.get_height()+6
+        self.chosen_location.rect.topleft=(box.x+14,y)
+        self.chosen_location.draw(surface)
+        y+=self.chosen_location.rect.h+8
+        for button in (self.shuffle_button,self.recursive_button,
+                       self.use_extensions_button):
+            button.rect.topleft=(box.x+14,y)
+            button.draw(surface)
+            y+=button.rect.h+6

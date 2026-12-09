@@ -19,21 +19,61 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import gtk
-from . import image_cache as ImageCache
+## pygame rewrite (M2).  The old gtk.gdk.DrawingArea canvas becomes a
+## plain surface with a sprite list; the event model (stringly typed
+## events, item handler registries, mouse-over tracking, world/screen
+## coordinate transforms, alpha-channel hit testing) is preserved from
+## the original code.  Differences forced by pygame:
+##
+## - there are no expose/invalid-rect callbacks; refresh() just marks
+##   the canvas dirty and the owner redraws it once per loop iteration,
+## - there is no notion of an offscreen size request; pack() normalizes
+##   the world-to-screen transform so that all bounding boxes have
+##   non-negative coordinates and sizes the canvas surface exactly,
+## - cursors are pygame system cursors.
+
+import pygame
 from . import affine_2d as Affine2D
 from . import theme_engine as ThemeEngine
-import math
+from . import timer as Timer
 
 DUMMY=0
 IMAGE=1
 
-class SmartRectangle(gtk.gdk.Rectangle):
+# event type constants (replacing the gtk.gdk.* constants)
+BUTTON_PRESS=1
+MOTION_NOTIFY=2
+ENTER_NOTIFY=3
+LEAVE_NOTIFY=4
+BUTTON_RELEASE=5
+
+CURSOR_HAND=pygame.SYSTEM_CURSOR_HAND
+CURSOR_ARROW=pygame.SYSTEM_CURSOR_ARROW
+
+
+class FakeEvent:
+    """A synthetic event: the item handlers receive these, just like
+    the old gtk events."""
+    type=None
+    x=0.0
+    y=0.0
+    button=0
+    state=0
+
+
+class SmartRectangle:
+    """Replacement of gtk.gdk.Rectangle.  Coordinates are integers;
+    union/intersect follow the gdk rectangle semantics (an empty
+    rectangle at (0,0) extends the union to the origin, which is why
+    pack() may need to shift the transform)."""
 
     def __init__(self,x=0,y=0,width=0,height=0):
         x=int(x+0.5)
         y=int(y+0.5)
-        gtk.gdk.Rectangle.__init__(self,x,y,width,height)
+        self.x=x
+        self.y=y
+        self.width=int(width)
+        self.height=int(height)
 
     def translate(self,s,t):
         self.x=self.x+s
@@ -41,18 +81,23 @@ class SmartRectangle(gtk.gdk.Rectangle):
         return self
 
     def copy(self):
-        return SmartRectangle(self[0],self[1],self[2],self[3])
+        return SmartRectangle(self.x,self.y,self.width,self.height)
 
     def union(self,rectangle):
-        r=gtk.gdk.Rectangle.union(self.copy(),rectangle)
-        return SmartRectangle(r[0],r[1],r[2],r[3])
+        x=min(self.x,rectangle.x)
+        y=min(self.y,rectangle.y)
+        right=max(self.x+self.width,rectangle.x+rectangle.width)
+        bottom=max(self.y+self.height,rectangle.y+rectangle.height)
+        return SmartRectangle(x,y,max(0,right-x),max(0,bottom-y))
 
     def intersect(self,rectangle):
-        r=gtk.gdk.Rectangle.intersect(self.copy(),rectangle)
-        return SmartRectangle(r[0],r[1],r[2],r[3])
-
-    def union_translate(self,s,t):
-        return self.union(self.copy(),self.translate(s,t))
+        x=max(self.x,rectangle.x)
+        y=max(self.y,rectangle.y)
+        right=min(self.x+self.width,rectangle.x+rectangle.width)
+        bottom=min(self.y+self.height,rectangle.y+rectangle.height)
+        if right<=x or bottom<=y:
+            return SmartRectangle(0,0,0,0)
+        return SmartRectangle(x,y,right-x,bottom-y)
 
     def contains(self,x,y):
         return self.x <= x and x < self.x+self.width and \
@@ -64,6 +109,7 @@ class SmartRectangle(gtk.gdk.Rectangle):
     def __str__(self):
         return "(%s,%s,%s,%s)" % (self.x,self.y,self.width,self.height)
 
+
 empty=SmartRectangle(0,0,0,0)
 
 # Some conventions.
@@ -74,10 +120,10 @@ empty=SmartRectangle(0,0,0,0)
 # specified.
 # Mouse pointers (in events) are screen coordinates.
 
+
 class CanvasItem:
 
     def __init__(self):
-        global DUMMY
         self.type=DUMMY
         self.bbox=empty.copy()
         self.event_handlers={}
@@ -126,32 +172,9 @@ class CanvasItem:
 
 # for debugging purposes
     def draw_bbox(self):
-        our_gc=gtk.gdk.GC(self.canvas.window)
-        our_gc.copy(self.canvas.style.black_gc)
-#        our_gc.set_clip_rectangle(self.bbox)
-        color_map=self.canvas.window.get_colormap()
-        red=gtk.gdk.color_parse("red")
-        red=color_map.alloc_color(red)
-        blue=gtk.gdk.color_parse("blue")
-        blue=color_map.alloc_color(blue)
-        our_gc.set_values(line_width=4,
-                          foreground=red,
-                          background=red)
-        self.canvas.window.draw_rectangle(our_gc,
-                                                  False,
-                                             self.bbox.x,self.bbox.y,
-                                             self.bbox.width,self.bbox.height)
-        our_gc.set_values(line_width=0,
-                          foreground=blue,
-                          background=blue)
-        x,y=self.canvas.convert_to_screen_coordinates(self.x,self.y)
-        x=int(x+0.5)
-        y=int(y+0.5)
-        self.canvas.window.draw_rectangle(our_gc,
-                                          True,
-                                          int(x-5),
-                                          int(y-5),10,10)
-
+        pygame.draw.rect(self.canvas.surface,(255,0,0),
+                         (self.bbox.x,self.bbox.y,
+                          self.bbox.width,self.bbox.height),4)
 
     def get_bbox(self):
         return self.bbox
@@ -172,10 +195,10 @@ class CanvasItem:
 
     def handle_event(self,event_type,event):
         if event_type=="enter_notify_event":
-            self.canvas.window.set_cursor(self.cursor)
+            self.canvas.set_cursor(self.cursor)
         elif  event_type=="leave_notify_event":
-            self.canvas.window.set_cursor(None)
-            
+            self.canvas.set_cursor(None)
+
         if event_type not in self.event_handlers:
             return False
         else:
@@ -188,49 +211,39 @@ class CanvasItem:
 
     def set_cursor(self,cursor):
         self.cursor=cursor
-        if self.canvas and self.canvas.window:
-            if self==self.canvas.get_under_mouse():
-                self.canvas.window.set_cursor(cursor)
+        if self.canvas and self.canvas.under_mouse is self:
+            self.canvas.set_cursor(cursor)
 
-#    def __str__(self):
-#         return str(self.bbox)
 
-# Specifies an image on screen.  No coordinate transform is
-# applied to it (I know no good way of transforming images in 
-# in gtk). Hence the specified image should be pregenerated.
+# Specifies an image on screen.  No coordinate transform is applied to
+# it: the specified image should be pregenerated (the themes ship
+# pre-rotated/perspectified car images together with basepoints).
 # Note that generally coordinates are still world coordinates.
 
 class ScreenImageItem(CanvasItem):
 
-    pixmap_cache=ImageCache.PixmapCache()
-
 # base point is specified in screen coordinates!
-# image is a screen image.
+# image is a pygame surface.
 
     def __init__(self,image,basepointx=0,basepointy=0):
-        global IMAGE
         CanvasItem.__init__(self)
         self.type=IMAGE
         self.image=image
-        pixbuf=image.get_pixbuf()
-        self.bbox.width=pixbuf.get_width()
-        self.bbox.height=pixbuf.get_height()
-        self.pixmap,self.mask=ScreenImageItem.pixmap_cache.getpixmaps(image)
+        self.bbox.width=image.get_width()
+        self.bbox.height=image.get_height()
         self.basepointx=basepointx
         self.basepointy=basepointy
         self.basepointx_rel_screen=basepointx
         self.basepointy_rel_screen=basepointy
-        self.pixels=pixbuf.get_pixels()
-        self.row_stride = pixbuf.get_rowstride()
 
 # (x_screen,y_screen) are specified in screen coordinates!
 
-    def getRGBA(self,x_screen,y_screen):
-        return (ord(self.pixels[(self.row_stride*y_screen+x_screen*4)]),
-                ord(self.pixels[(self.row_stride*y_screen+x_screen*4)+1]),
-                ord(self.pixels[(self.row_stride*y_screen+x_screen*4)+2]),
-                ord(self.pixels[(self.row_stride*y_screen+x_screen*4)+3]))
-                            
+    def _hitmask(self):
+        mask=getattr(self,"_mask",None)
+        if mask is None:
+            mask=pygame.mask.from_surface(self.image,127)
+            self._mask=mask
+        return mask
 
 # (x,y) is specified in world coordinates!
 
@@ -238,6 +251,7 @@ class ScreenImageItem(CanvasItem):
         self.canvas=canvas
         self.x=x
         self.y=y
+        self.tag=tag
         x_screen,y_screen=self.canvas.convert_to_screen_coordinates(x,y)
         x_screen=int(x_screen+0.5)
         y_screen=int(y_screen+0.5)
@@ -245,23 +259,9 @@ class ScreenImageItem(CanvasItem):
         self.bbox.y=y_screen-self.basepointy
 
 
-
     def draw(self,clip_rectangle):
-
-        dr=self.bbox.intersect(clip_rectangle)
-        if dr.is_empty():
-            return
-        im_origx=dr.x-self.bbox.x
-        im_origy=dr.y-self.bbox.y
-        our_gc=gtk.gdk.GC(self.canvas.window)
-        our_gc.copy(self.canvas.gc)
-        our_gc.set_clip_origin(self.bbox.x,self.bbox.y)
-        if self.mask!=None:
-            our_gc.set_clip_mask(self.mask)
-        self.canvas.window.draw_drawable(our_gc,self.pixmap,
-                                             im_origx,im_origy,
-                                             dr.x,dr.y,dr.width,dr.height)
-#        self.draw_bbox()
+        self.canvas.surface.blit(self.image,
+                                 (self.bbox.x,self.bbox.y))
 
 # here we use screen coordinates.
     def contains(self,x_screen,y_screen):
@@ -270,103 +270,102 @@ class ScreenImageItem(CanvasItem):
         x_screen,y_screen=x_screen-self.bbox.x,y_screen-self.bbox.y
         if x_screen>=0 and x_screen<self.bbox.width and \
            y_screen>=0 and y_screen<self.bbox.height:
-           A=self.getRGBA(x_screen,y_screen)[3]
-           if A!=0:
-               return True
+            try:
+                if self.image.get_alpha() is not None:
+                    alpha=self.image.get_at((x_screen,y_screen))[3]
+                else:
+                    alpha=255
+            except IndexError:
+                alpha=0
+            if alpha!=0:
+                return True
         return False
-        
-        
+
 
 # This contains a lot of overlap with the constructor.
 # Originally the common code was refactored but then it was
 # hard to read.
+
     def set_image(self,image,basepointx=None,basepointy=None):
         if basepointx==None:
             basepointx=self.basepointx
         if basepointy==None:
             basepointy=self.basepointy
-        self.image=image
-        pixbuf=image.get_pixbuf()
         old_bbox=self.bbox.copy()
-        self.bbox.width=pixbuf.get_width()
-        self.bbox.height=pixbuf.get_height()
+        self.image=image
+        self._mask=None
+        self.bbox.width=image.get_width()
+        self.bbox.height=image.get_height()
         self.bbox.x=old_bbox.x+self.basepointx-basepointx
-        self.bbox.x=old_bbox.x+self.basepointx-basepointx
-        self.pixmap,self.mask=ScreenImageItem.pixmap_cache.getpixmaps(image)
-        basepointx=self.basepointx
-        basepointy=self.basepointy
-        self.pixels=pixbuf.get_pixels()
-        self.row_stride = pixbuf.get_rowstride()
+        self.bbox.y=old_bbox.y+self.basepointy-basepointy
+        self.basepointx=basepointx
+        self.basepointy=basepointy
+        self.basepointx_rel_screen=basepointx
+        self.basepointy_rel_screen=basepointy
         if self.canvas!=None:
             self.canvas.refresh(self.bbox.union(old_bbox))
-        
 
-class FakeEvent:
-    pass
-    
 
-class Canvas(gtk.DrawingArea):
+class Canvas:
     def __init__(self):
-        gtk.DrawingArea.__init__(self)
-        self.set_double_buffered(False)
-        gtk.DrawingArea.connect(self,"expose_event", 
-                                     self.expose_event)
-        gtk.DrawingArea.connect(self,"configure_event", 
-                                     self.configure_event)
-        gtk.DrawingArea.connect(self,"motion_notify_event", 
-                                     self.motion_notify_event)
-        gtk.DrawingArea.connect(self,"button_press_event", 
-                                     self.button_press_event)
-        gtk.DrawingArea.connect(self,"button_release_event", 
-                                     self.button_release_event)
-        gtk.DrawingArea.connect(self,"enter_notify_event", 
-                                     self.enter_notify_event)
-        gtk.DrawingArea.connect(self,"leave_notify_event", 
-                                     self.leave_notify_event)
-        self.set_events(gtk.gdk.EXPOSURE_MASK
-                            | gtk.gdk.LEAVE_NOTIFY_MASK
-                            | gtk.gdk.ENTER_NOTIFY_MASK
-                            | gtk.gdk.BUTTON_PRESS_MASK
-                            | gtk.gdk.BUTTON_RELEASE_MASK
-                            | gtk.gdk.POINTER_MOTION_MASK
-                            | gtk.gdk.POINTER_MOTION_HINT_MASK)
-
         self.objects=[]
-        self.gc=None
         self.selection=None
         self.under_mouse=None
-        self.size_set=0
         self._pointer_cache=None
         self.event_handlers={}
         self.mb=SmartRectangle(0,0,0,0)
+        self.surface=None
+        self.size=(0,0)
+        self.dirty=True
         self.set_world_to_screen_transform(Affine2D.identity_affine)
-        
-    def refresh(self,clip_rectangle):
-        if self.window:
-                self.window.invalidate_rect(clip_rectangle,False)
 
-# Note the nature of the "set_size_request".
-# As stated above we ignore things with negative coordinates.
+    def refresh(self,clip_rectangle=None):
+        self.dirty=True
+
+# Note the nature of the old "set_size_request".
+# As stated above we ignore things with negative coordinates -- pack()
+# shifts the transform so that this never bites us.
+
     def add(self,x,y,object,tag=None):
         object._add(self,x,y,tag)
         self.objects.append(object)
-        if self.size_set==0:
-            mb=self.mb=self.mb.union(object.get_bbox())
-            gtk.DrawingArea.set_size_request(self,mb.x+mb.width,mb.y+mb.height)
+        self._update_mb()
         self.handle_mouse_over()
-
         self.refresh(object.get_bbox())
+
+    def _update_mb(self):
+        mb=SmartRectangle(0,0,0,0)
+        for object in self.objects:
+            mb=mb.union(object.get_bbox())
+        self.mb=mb
+        width=max(0,mb.x+mb.width)
+        height=max(0,mb.y+mb.height)
+        if self.surface is None or (width,height)!=self.size:
+            self.size=(width,height)
+            self.surface=pygame.Surface((max(1,width),max(1,height)))
+        self.dirty=True
 
 # This makes the size of the canvas as small as possible, in such a way
 # that the bounding boxes of all objects are visible. Note that
-# we ignore things with negative coordinates.
+# we ignore things with negative coordinates: when the union of the
+# bounding boxes starts before the origin (a theme whose transformed
+# background lands a few pixels left of the transform origin) the
+# world-to-screen transform is shifted so that everything fits.
 
     def pack(self):
-        self.mb=mb=SmartRectangle(0,0,0,0)
+        mb=SmartRectangle(0,0,0,0)
         for object in self.objects:
-            mb=self.mb=self.mb.union(object.get_bbox())
-        gtk.DrawingArea.set_size_request(self,mb.x+mb.width,mb.y+mb.height)
-        self.size_set=0
+            mb=mb.union(object.get_bbox())
+        shift_x=-mb.x if mb.x<0 else 0
+        shift_y=-mb.y if mb.y<0 else 0
+        if shift_x or shift_y:
+            self.set_world_to_screen_transform(\
+                Affine2D.multiply_affine(
+                    Affine2D.translation_affine((shift_x,shift_y)),
+                    self.world_to_screen))
+            for object in self.objects:
+                object._add(self,object.x,object.y,object.tag)
+        self._update_mb()
 
     def remove(self,object):
         clip_rectangle=object.get_bbox()
@@ -382,34 +381,13 @@ class Canvas(gtk.DrawingArea):
         self.objects.append(object)
         self.handle_mouse_over()
         self.refresh(clip_rectangle)
-        
-    def get_gc(self):
-        return self.gc
 
-    def set_size_request(self,w,h):
-        self.size_set=1
-        gtk.DrawingArea.set_size_request(self,w,h)
-        
-    def configure_event(self, widget, event):
-        x, y, self.width, self.height = self.get_allocation()
-        self.gc=self.window.new_gc()
-        self.default_clip_rectangle=SmartRectangle(0,0,self.width,self.height)
-        self.draw_objects()
-        return True
-
-    def draw_objects(self,clip_rectangle=None):
-        if not self.gc:
-            return
-        if not clip_rectangle:
-            clip_rectangle=self.default_clip_rectangle
-        self.window.begin_paint_rect(clip_rectangle)
-        self.window.draw_rectangle(self.get_style().white_gc,
-                          True, clip_rectangle.x, clip_rectangle.y,
-                                   clip_rectangle.width, clip_rectangle.height)
+    def draw(self):
+        surface=self.surface
+        surface.fill((255,255,255))
         for object in self.objects:
-
-            object.draw(clip_rectangle)
-        self.window.end_paint()
+            object.draw(None)
+        self.dirty=False
 
 # (x_screen,y_screen) are screen coordinates
     def find_object(self,x_screen,y_screen):
@@ -419,19 +397,13 @@ class Canvas(gtk.DrawingArea):
             if object.contains(x_screen,y_screen):
                 return object
         return None
-            
-    def expose_event(self, widget,event):
-        x , y, width, height = event.area
-        self.draw_objects(clip_rectangle=event.area)
-        return False
-
 
     def connect(self,event_type,function):
         if event_type not in self.event_handlers:
             self.event_handlers[event_type]=[function]
         else:
             self.event_handlers[event_type].append(function)
-    
+
     def handle_event(self,event_type,event):
         if event_type not in self.event_handlers:
             return False
@@ -443,40 +415,48 @@ class Canvas(gtk.DrawingArea):
                     break
             return handled
 
-    def button_press_event(self, widget,event):
-        object=self.find_object(event.x,event.y)
+# the following are called by the widget that owns the mouse
+
+    def button_press(self,x,y,button):
+        e=FakeEvent()
+        e.type=BUTTON_PRESS
+        e.x=x
+        e.y=y
+        e.button=button
+        self._pointer_cache=(x,y)
+        object=self.find_object(x,y)
         if not object:
             handled=False
         else:
-            if event.type==gtk.gdk.BUTTON_PRESS:
-                self.selection=object
+            self.selection=object
 # this does not handle double clicks entirely correctly
 # too difficult to change!
-            handled=object.handle_event("button_press_event",event)
+            handled=object.handle_event("button_press_event",e)
         if handled==False:
-            return self.handle_event("button_press_event",event)
+            return self.handle_event("button_press_event",e)
         return True
 
-    def button_release_event(self, widget,event):
+    def button_release(self,x,y,button):
+        e=FakeEvent()
+        e.type=BUTTON_RELEASE
+        e.x=x
+        e.y=y
+        e.button=button
         if not self.selection:
             handled=False
         else:
-            handled=self.selection.handle_event("button_release_event",event)
+            handled=self.selection.handle_event("button_release_event",e)
             self.selection=None
         if handled==False:
-            return self.handle_event("button_release_event",event)
+            return self.handle_event("button_release_event",e)
         return True
-            
 
-
-    def motion_notify_event(self, widget,event):
-        ex,ey,es=event.window.get_pointer()
-        self._pointer_cache=(ex,ey)
+    def motion(self,x,y):
         e=FakeEvent()
-        e.type=gtk.gdk.MOTION_NOTIFY
-        e.x=float(ex)
-        e.y=float(ey)
-        e.state=es
+        e.type=MOTION_NOTIFY
+        e.x=float(x)
+        e.y=float(y)
+        self._pointer_cache=(x,y)
         self.handle_mouse_over()
         if not self.selection:
             handled=False
@@ -484,23 +464,14 @@ class Canvas(gtk.DrawingArea):
             handled=self.selection.handle_event("motion_notify_event",e)
         if handled==False:
             return self.handle_event("motion_notify_event",e)
-        
         return True
 
-    def enter_notify_event(self,widget,event):
-        self._pointer_cache=(event.x,event.y)
-        handled=self.handle_mouse_over()
-        if handled==False:
-            return self.handle_event("enter_notify_event",event)
-        return True
-
-    def leave_notify_event(self,widget,event):
-        self._pointer_cache=(event.x,event.y)
-        handled=self.handle_mouse_over()
+    def pointer_left(self):
         self._pointer_cache=None
-        if handled==False:
-            return self.handle_event("leave_notify_event",event)
-        return True
+        if self.under_mouse:
+            self.under_mouse.handle_event("leave_notify_event",None)
+            self.under_mouse=None
+            self.set_cursor(CURSOR_ARROW)
 
     def handle_mouse_over(self):
         if not self._pointer_cache:
@@ -515,11 +486,11 @@ class Canvas(gtk.DrawingArea):
         handled_enter=False
         if object!=self.under_mouse:
             if self.under_mouse:
-                e.type=gtk.gdk.LEAVE_NOTIFY
+                e.type=LEAVE_NOTIFY
                 handled_leave=self.under_mouse.handle_event(\
                     "leave_notify_event",e)
             if object:
-                e.type=gtk.gdk.ENTER_NOTIFY
+                e.type=ENTER_NOTIFY
                 handled_enter=object.handle_event(\
                     "enter_notify_event",e)
             self.under_mouse=object
@@ -528,6 +499,15 @@ class Canvas(gtk.DrawingArea):
 
     def get_under_mouse(self):
         return self.under_mouse
+
+    def set_cursor(self,cursor):
+        try:
+            if cursor:
+                pygame.mouse.set_cursor(cursor)
+            else:
+                pygame.mouse.set_cursor(CURSOR_ARROW)
+        except (pygame.error,TypeError):
+            pass
 
     def set_world_to_screen_transform(self,transform):
         self.world_to_screen=transform
@@ -540,46 +520,38 @@ class Canvas(gtk.DrawingArea):
         return Affine2D.multiply_affine_vector(self.screen_to_world,
                                                (x_screen,y_screen))
 
-#    def convert_vector_to_screen_coordinates(self,x,y):
-#        return Affine2D.multiply_matrix_vector(self.world_to_screen[0:4],
-#                                                   (x,y))
-        
-
-
-from . import timer as Timer
 
 class TestApp:
+    """Small debug harness: shows the DeLuxe3D background and two
+    cars; the red car can be dragged around.  Run with
+    `python -m pytraffic.canvas` from a python console."""
+
     def __init__(self):
-        window=gtk.Window(gtk.WINDOW_TOPLEVEL)
-        window.set_title("PyTraffic")
-        window.set_resizable(False)
-        window.connect("delete_event",self.quit)
-        window.connect("destroy",self.quit)
+        pygame.init()
         self.canvas=Canvas()
         themefind=ThemeEngine.ThemeEngine()
         themefind.settheme('DeLuxe3D')
         f=open(themefind.find_transform())
         worldtoscreen=eval(f.read())
         f.close()
-        image=gtk.Image()
-        image.set_from_file(themefind.find_background('background'))
+        image=pygame.image.load(\
+            themefind.find_background('background'))
         f=open(themefind.find_background_basepoints(),"r")
         bpx,bpy=eval(f.read())['background.png']
         f.close()
         self.canvas.set_world_to_screen_transform(worldtoscreen)
         image_object=ScreenImageItem(image,bpx,bpy)
         self.canvas.add(0,0,image_object)
-        image_car2=gtk.Image()
-        image_car2.set_from_file(themefind.find_car_image(True,True,'3'))
+        image_car2=pygame.image.load(\
+            themefind.find_car_image(True,True,'3'))
         f=open(themefind.find_car_basepoints(),"r")
         basepoints=eval(f.read())
         bpx,bpy=basepoints['carHTN3.png']
         f.close()
         self.image_object_car2=ScreenImageItem(image_car2,bpx,bpy)
-        self.image_object_car2.set_cursor(gtk.gdk.Cursor(\
-                                         gtk.gdk.SB_H_DOUBLE_ARROW))
-        image_car=gtk.Image()
-        image_car.set_from_file(themefind.find_car_image(0,0,'red'))
+        self.image_object_car2.set_cursor(CURSOR_HAND)
+        image_car=pygame.image.load(\
+            themefind.find_car_image(0,0,'red'))
         bpx,bpy=basepoints['carNred.png']
         self.image_object_car=ScreenImageItem(image_car,bpx,bpy)
         self.image_object_car2.connect("button_press_event",self.startdrag)
@@ -587,19 +559,31 @@ class TestApp:
         self.image_object_car2.connect("button_release_event",self.enddrag)
         self.canvas.add(210,10,self.image_object_car)
         self.canvas.add(110,210,self.image_object_car2)
-        self.x=0
-        self.y=0
-        self.dx=3
-        self.dy=6
-        self.x1=200
-        self.y1=100
-        self.dx1=6
-        self.dy1=3
-        window.add(self.canvas)
-        timer=Timer.Timer(interval=10)
-        timer.connect("tick",self.move_image)
-        timer.set_running(1)
-        window.show_all()
+        self.canvas.pack()
+        window=pygame.display.set_mode(self.canvas.size)
+        pygame.display.set_caption("PyTraffic canvas test")
+        self.window=window
+        self._render()
+
+    def _render(self):
+        self.canvas.draw()
+        self.window.blit(self.canvas.surface,(0,0))
+        pygame.display.flip()
+
+    def pump(self):
+        for event in pygame.event.get():
+            if event.type==pygame.QUIT:
+                pygame.quit()
+                raise SystemExit
+            elif event.type==pygame.MOUSEBUTTONDOWN:
+                self.canvas.button_press(*event.pos,event.button)
+            elif event.type==pygame.MOUSEBUTTONUP:
+                self.canvas.button_release(*event.pos,event.button)
+            elif event.type==pygame.MOUSEMOTION:
+                self.canvas.motion(*event.pos)
+        self.canvas.draw()
+        self.window.blit(self.canvas.surface,(0,0))
+        pygame.display.flip()
 
     def startdrag(self,widget,event):
         self.xorg, self.yorg=\
@@ -617,23 +601,9 @@ class TestApp:
         print("Well done!")
         return True
 
-    def move_image(self,*args):
-        pass
-        self.x=self.x+self.dx
-        self.y=self.y+self.dy
-        if self.x > 270 or self.x < 0: self.dx=-self.dx
-        if self.y > 270 or self.y < 0: self.dy=-self.dy
-        self.image_object_car.set_coords(self.x,self.y)
-        self.x1=self.x1+self.dx1
-        self.y1=self.y1+self.dy1
-        if self.x1 > 220 or self.x1 < 0: self.dx1=-self.dx1
-        if self.y1 > 270 or self.y1 < 0: self.dy1=-self.dy1
-        self.image_object_car2.set_coords(self.x1,self.y1)
-   
-    def quit(self,*args):
-        gtk.main_quit()
-    
 
 if __name__=='__main__':
     a=TestApp()
-    gtk.main()    
+    while True:
+        a.pump()
+        pygame.time.wait(20)

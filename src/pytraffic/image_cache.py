@@ -19,7 +19,12 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import gtk
+## pygame rewrite (M2): images are pygame Surfaces instead of gtk
+## Images/pixbufs.  The old PixmapCache (render_pixmap_and_mask, used to
+## build clip masks for gdk blits) has no pygame equivalent and is gone:
+## ScreenImageItem blits with per-pixel alpha directly.
+
+import pygame
 from . import cache as Cache
 
 class ImageCache(Cache.Cache):
@@ -27,21 +32,12 @@ class ImageCache(Cache.Cache):
         Cache.Cache.__init__(self,self.__factory)
 
     def __factory(self,filename):
-        pixbuf=gtk.gdk.pixbuf_new_from_file(filename)
-        image=gtk.Image()
-        image.set_from_pixbuf(pixbuf)
+        image=pygame.image.load(filename)
+        if image.get_alpha() is not None:
+            image=image.convert_alpha()
+        else:
+            image=image.convert()
         return image
 
     def getimage(self,filename):
         return self.getitem(filename)
-
-class PixmapCache(Cache.Cache):
-    def __init__(self):
-        Cache.Cache.__init__(self,self.__factory)
-
-    def __factory(self,image):
-        return gtk.gdk.Pixbuf.render_pixmap_and_mask(image.get_pixbuf())
-
-    def getpixmaps(self,image):
-        return self.getitem(image)
-        

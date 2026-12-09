@@ -21,11 +21,10 @@
 ##
 
 
-import sys, glob, random, os
+import os
 from . import image_cache as ImageCache
 from . import sound_cache as SoundCache
 from . import misc as Misc
-import copy
 from . import chooser as Chooser
 from . import affine_2d as Affine2D
 
@@ -44,7 +43,7 @@ class ArtWork:
         self.saved_list=propertybag['saved_list']
         self.saved_background=propertybag['background']
         self.theme_change()
- 
+
     def save_bag(self,propertybag):
         propertybag['saved_list']=self.new_saved_list
         propertybag['background']=self.last_background
@@ -79,7 +78,7 @@ class ArtWork:
         if os.path.exists(basepoints_path):
             f=open(basepoints_path,"r")
             self.car_basepoints=eval(f.read())
-            f.close
+            f.close()
         else:
             self.car_basepoints=None
 
@@ -92,7 +91,7 @@ class ArtWork:
         else:
             transform=Affine2D.identity_affine
         return transform
-            
+
     def getbackground(self):
         if self.saved_background!='':
             self.last_background=self.saved_background
@@ -141,7 +140,7 @@ class ArtWork:
             else:
                 color=self.car_chooser.get()
         self.new_saved_list=self.new_saved_list+[color]
-    
+
         artwork={}
         filename=self.theme_engine.find_car_image(horizontal,
                                                   truck,
@@ -185,11 +184,11 @@ class ArtWork:
         else:
             artwork['horn']=None
             artwork['engine']=None
-            
+
 
         return artwork
 
-    
+
 
     def getRedCar(self):
         artwork={}
@@ -207,14 +206,14 @@ class ArtWork:
                                                          truck=0,
                                                          type='0')
             if not self.car_basepoints:
-                artwork[s]=(self.image_cache.getimage(filename),(0,0))
+                artwork['normal']=(self.image_cache.getimage(filename),(0,0))
             else:
-                artwork[s]=(self.image_cache.getimage(filename),
+                artwork['normal']=(self.image_cache.getimage(filename),
                             self.car_basepoints[\
                                    os.path.basename(filename)])
 
-                
-                
+
+
         if self.sound_server.sound_works() and \
            self.theme_engine.theme_has_sound():
            try:
@@ -230,12 +229,6 @@ class ArtWork:
         else:
             artwork['horn']=None
             artwork['engine']=None
-            
+
 
         return artwork
-
-        
-
-
-
-

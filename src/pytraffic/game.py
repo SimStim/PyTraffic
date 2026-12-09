@@ -19,16 +19,23 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import gtk
-import pango
-import sys, os, string, copy
-import time
+## pygame rewrite (M2).  The gtk item-factory menus, toolbar, glade
+## dialogs and gtk main loop are replaced by the pygame widget kit
+## (widgets.py) and the event loop below.  All the game logic --
+## difficulty switching, demo mode, hints, easter egg, config
+## save/load, GUI updates -- is ported unchanged from the original
+## Game.py.
+##
+## The main loop is event-driven/idle-blocking: it sleeps between
+## events until the next timer is due (at most 100 ms so window
+## manager events keep flowing) instead of running a busy 60 FPS loop.
+
+import pygame
+import os, time
 from . import property_bag as PropertyBag
 from . import hint as Hint
-from . import arena as Arena, board as Board, misc as Misc
-from . import history as History, bottom_bar as BottomBar
-from . import level_selector as LevelSelector
-import configparser
+from . import arena as Arena, misc as Misc
+from . import bottom_bar as BottomBar
 from . import timer as Timer
 from . import game_state as GameState
 from . import cond_message_box as CondMessageBox
@@ -38,25 +45,78 @@ from . import show_html as ShowHTML
 from . import sound_server as SoundServer
 from . import music_server as MusicServer
 from . import theme_engine as ThemeEngine
-from . import canvas as Canvas
 from . import sound_data as SoundData
-import traceback
 from . import music_chooser as MusicChooser
-from . import smart_label as SmartLabel
+from . import widgets
+
+import xml.etree.ElementTree as ElementTree
 
 np=Misc.normalize_path
+
+
+class AboutDialog(widgets.Dialog):
+    """The libglade AboutDialog.glade content, redrawn as a pygame
+    dialog.  The texts are read from the original glade file so the
+    dialog content has a single source."""
+
+    def __init__(self,about_data,version_string,logo):
+        widgets.Dialog.__init__(self,"About PyTraffic")
+        self.data=about_data
+        self.version_string=version_string
+        try:
+            self.logo=pygame.image.load(logo)
+        except pygame.error:
+            self.logo=None
+        self.add_button("Close",self._close)
+        self.rect.w=520
+
+    def _close(self,button):
+        self.close(True)
+
+    def content_height(self,width):
+        height=90
+        for key in ("copyright","comments","website","authors"):
+            text=self.data.get(key,"")
+            for line in widgets.wrap_text(text,self.small_font,width-40):
+                height+=self.small_font.get_height()
+        return height+40
+
+    def draw_content(self,surface,box):
+        small=widgets.font(13)
+        y=box.y+self.font_obj.get_height()+10
+        cx=box.centerx
+        if self.logo is not None:
+            surface.blit(self.logo,(cx-self.logo.get_width()//2,y))
+            y+=self.logo.get_height()+8
+        title=self.font_obj.render("PyTraffic "+self.version_string,
+                                   True,widgets.WIDGET_BLACK)
+        surface.blit(title,title.get_rect(center=(cx,y+title.get_height()//2)))
+        y+=title.get_height()+10
+        for key in ("copyright","comments","website","authors"):
+            text=self.data.get(key,"")
+            for line in widgets.wrap_text(text,self.small_font,box.w-40):
+                surface.blit(self.small_font.render(line,True,
+                                                    widgets.WIDGET_BLACK),
+                             (box.centerx-self.small_font.size(line)[0]//2,y))
+                y+=self.small_font.get_height()
+
 
 class Game:
     def __init__(self):
         self.callbacks_enabled=0
-        self.window=gtk.Window(gtk.WINDOW_TOPLEVEL)
-        self.window.set_icon_from_file(np("libglade/carNred64x64.png"))
-        self.window.set_title("PyTraffic")
-        self.window.set_resizable(False)
-        self.window.connect("delete_event",self.quit)
-        self.window.connect("destroy",self.quit)
-        vbox=gtk.VBox(False,0)
-        self.window.add(vbox)
+        self.running=1
+        self.dirty=1
+        self.modal_stack=[]
+        pygame.init()
+        pygame.display.set_caption("PyTraffic")
+        try:
+            icon=pygame.image.load(np("libglade/carNred64x64.png"))
+            pygame.display.set_icon(icon)
+        except pygame.error:
+            pass
+        # provisional size; the exact size follows from the theme's
+        # background once the board is set up (see resize_window)
+        self.window=pygame.display.set_mode((700,560))
         sound_menu=self.construct_sound_menu()
         self.theme_engine=ThemeEngine.ThemeEngine()
         self.create_theme_data()
@@ -96,97 +156,62 @@ class Game:
             ("/Help/_Show readme",None,self.readme,0,None),
             ("/Help/_About","<control>H",self.about,0,None)
             )
-        accel_group=gtk.AccelGroup()
-        self.item_factory=item_factory=gtk.ItemFactory(gtk.MenuBar, 
-                                                       "<main>", 
-                                                       accel_group)
-        item_factory.create_items(self.menu_items)
-        self.window.add_accel_group(accel_group)
-        menubar=item_factory.get_widget("<main>")
-        vbox.pack_start(menubar, False, True, 0)
-        self.extract_sound_menu_items(item_factory)
-        self.extract_theme_menu_items(item_factory)
-        self.new_=item_factory.get_widget("/File/New")
-        self.restart_=item_factory.get_widget("/Edit/First")
-        self.undo_=item_factory.get_widget("/Edit/Undo")
-        self.redo_=item_factory.get_widget("/Edit/Redo")
-        self.end_=item_factory.get_widget("/Edit/End")
-        self.trivial_=item_factory.get_widget("/Settings/Difficulty/Trivial")
-        self.easy_=item_factory.get_widget("/Settings/Difficulty/Easy")
-        self.intermediate_=item_factory.get_widget(\
+        self.menubar=widgets.MenuBar(self.menu_items)
+        self.extract_theme_menu_items()
+        self.extract_sound_menu_items()
+        self.new_=self.menubar.get_item("/File/New")
+        self.restart_=self.menubar.get_item("/Edit/First")
+        self.undo_=self.menubar.get_item("/Edit/Undo")
+        self.redo_=self.menubar.get_item("/Edit/Redo")
+        self.end_=self.menubar.get_item("/Edit/End")
+        self.trivial_=self.menubar.get_item("/Settings/Difficulty/Trivial")
+        self.easy_=self.menubar.get_item("/Settings/Difficulty/Easy")
+        self.intermediate_=self.menubar.get_item(\
                                        "/Settings/Difficulty/Intermediate")
-        self.advanced_=item_factory.get_widget("/Settings/Difficulty/Advanced")
-        self.expert_=item_factory.get_widget("/Settings/Difficulty/Expert")
-        self.animation_=item_factory.get_widget("/Settings/Animation")
-        self.warningsmode_=item_factory.get_widget("/Settings/Warnings")
-        self.sound_=item_factory.get_widget("/Settings/Sound")
-        self.music_=item_factory.get_widget("/Settings/Music")
-        self.choose_music_=item_factory.get_widget("/Settings/Choose Music")
-#        self.fancy_=item_factory.get_widget("/Settings/Theme/Fancy")
-#        self.minimal_=item_factory.get_widget("/Settings/Theme/Minimal")
-        self.demo_=item_factory.get_widget("/Help/Demo")
-        self.hint_=item_factory.get_widget("/Help/Hint")
-        self.readme_=item_factory.get_widget("/Help/Show readme")
+        self.advanced_=self.menubar.get_item("/Settings/Difficulty/Advanced")
+        self.expert_=self.menubar.get_item("/Settings/Difficulty/Expert")
+        self.warningsmode_=self.menubar.get_item("/Settings/Warnings")
+        self.sound_=self.menubar.get_item("/Settings/Sound")
+        self.music_=self.menubar.get_item("/Settings/Music")
+        self.choose_music_=self.menubar.get_item("/Settings/Choose Music")
+        self.demo_=self.menubar.get_item("/Help/Demo")
+        self.hint_=self.menubar.get_item("/Help/Hint")
+        self.readme_=self.menubar.get_item("/Help/Show readme")
+        self.soundabout_=self.menubar.get_item(
+            "/Settings/Sound output/What is this about?")
 
+        self.toolbar=widgets.Toolbar()
+        self.new_button=self.toolbar.add_button("New",self.new,"New level")
+        self.restart_button=self.toolbar.add_button("First",self.restart,
+                                                    "Restart level")
+        self.undo_button=self.toolbar.add_button("Undo",self.undo,
+                                                 "Undo last move")
+        self.redo_button=self.toolbar.add_button("Redo",self.redo,
+                                                 "Redo last move")
+        self.end_button=self.toolbar.add_button("End",self.gotoend,
+                                                "Goto end of history")
+        self.hint_button=self.toolbar.add_button("Hint",self.hint,
+                                                 "Ask for hint")
 
-        toolbar=gtk.Toolbar()
-        self.new_button=toolbar.insert_stock(gtk.STOCK_NEW,
-                                             "New level",
-                                             "",
-                                             self.new,
-                                             None,
-                                             -1)
-        self.restart_button=toolbar.insert_stock(gtk.STOCK_GOTO_FIRST,
-                                                 "Restart level",
-                                                 "",
-                                                 self.restart,
-                                                 None,
-                                                 -1)
-        self.undo_button=toolbar.insert_stock(gtk.STOCK_UNDO,
-                                              "Undo last move",
-                                              "",
-                                              self.undo,
-                                              None,
-                                              -1)
-        self.redo_button=toolbar.insert_stock(gtk.STOCK_REDO,
-                                              "Redo last move",
-                                              "",
-                                              self.redo,
-                                              None,
-                                              -1)
-        self.end_button=toolbar.insert_stock(gtk.STOCK_GOTO_LAST,
-                                             "Goto end of history",
-                                             "",
-                                             self.gotoend,
-                                             None,   
-                                             -1)
-        self.hint_button=toolbar.insert_stock(gtk.STOCK_HELP,
-                                              "Ask for hint",
-                                              "",
-                                              self.hint,
-                                              None,
-                                              -1)
-        vbox.pack_start(toolbar,False,False,0)
-
-        statusbar=BottomBar.BottomBar(False,0)
-        self.type_label=statusbar.add(" Intermediate ")
-        self.finished=statusbar.add(" Unsolved ")
-        self.hints=statusbar.add(" Hint : 100 ")
-        self.moves=statusbar.add(" 0/100 ")
-        self.time_label=statusbar.empty
+        self.statusbar=BottomBar.BottomBar()
+        self.type_label=self.statusbar.add(" Intermediate ")
+        self.finished=self.statusbar.add(" Unsolved ")
+        self.hints=self.statusbar.add(" Hint : 100 ")
+        self.moves=self.statusbar.add(" 0/100 ")
+        self.time_label=self.statusbar.empty
         self.time_label.set_text("")
         self.time_label.set_anchor('e')
-        vbox.pack_end(statusbar,False,False,0)
 
         self.sound_server=SoundServer.SoundServer(self.theme_engine)
         self.music_server=MusicServer.MusicServer(self.sound_server)
-        self.music_server.connect("notify::status",self.music_status_change)
+        self.music_server.connect("status",self.music_status_change)
         self.music_server.connect("no_files_loaded",self.no_files_loaded)
         self.step=0.01
         self.al=0.5
         self.music_server.connect("progress",self.music_progress)
         self.music_chooser=MusicChooser.MusicChooser(self.theme_engine,
-                                                     self.music_server)
+                                                     self.music_server,
+                                                     self)
         self.statisticsdialog=Statistics.StatisticsDialog(self.window)
         self.artwork=ArtWork.ArtWork(self)
         self.gamestate=GameState.GameState()
@@ -195,9 +220,7 @@ class Game:
                 comment="This is a generated file!")
 
         self.arena=Arena.Arena(self)
-        vbox.pack_start(self.arena,False,False)
         self.arena.connect("button_press_event",self.stop_demo)
-        self.window.connect("key_release_event",self.stop_demo_key)
         self.on=1
         self.clock()
         self.timer=Timer.Timer(interval=1000)
@@ -205,25 +228,27 @@ class Game:
         self.timer.set_running(1)
         self.demo_timer=Timer.Timer(interval=1500)
         self.demo_timer.connect("tick",self.demo_step)
-        tree=gtk.glade.XML(np("libglade/AboutDialog.glade"))
-        self.about_dialog=tree.get_widget("AboutDialog")
-        config_db=PropertyBag.PropertyBag(configfile=np(Misc.default_config_db))
-        config_db.load(all=True)
-        self.about_dialog.set_version("%s-%s" % (config_db["version"],
-                                                 config_db["release"]))
-        events={"on_AboutDialog_response": self.about_dialog_close,
-                "on_AboutDialog_close": self.about_dialog_close,
-                "on_AboutDialog_delete_event": self.about_dialog_close
-        }	
-        tree.signal_autoconnect(events)
+        self.load_about_data()
         self.callbacks_enabled=1
         self.newgame()
-        self.window.show_all()
-        # Hack to take focus away from "new" button?
-        # What is the correct method?
-        self.new_button.set_sensitive(False)
-        self.new_button.set_sensitive(True)
 
+    # ------------------------------------------------------- about data
+
+    def load_about_data(self):
+        try:
+            tree=ElementTree.parse(np("libglade/AboutDialog.glade"))
+            widget=tree.find(".//widget[@class='GtkAboutDialog']")
+            self.about_data={}
+            for prop in widget.findall("property"):
+                self.about_data[prop.get("name")]=(prop.text or "").strip("\n")
+        except (OSError,ElementTree.ParseError) as e:
+            self.about_data={}
+        config_db=PropertyBag.PropertyBag(configfile=np(Misc.default_config_db))
+        config_db.load(all=True)
+        self.about_version="%s-%s" % (config_db["version"],
+                                      config_db["release"])
+
+    # ------------------------------------------------------ music hooks
 
     def music_status_change(self,*args):
         if self.music_server.get_status()==MusicServer.BUSY:
@@ -231,19 +256,18 @@ class Game:
             self.time_label.set_text("finding music")
         else:
             self.clock()
+        self.dirty=1
 
     def music_progress(self,*args):
         if self.al>=1.0 or self.al<=0.0:
             self.step=-self.step
         self.al+=self.step
-        gtk.Misc.set_alignment(self.time_label.label,self.al,1.0)
-       
-            
-    def stop_demo_key(self,widget,event,*args):
-        if not(event.state & gtk.gdk.MODIFIER_MASK) and \
-               event.keyval & 255==27:  # compare with ESC
-                self.demomode=0
-                self.updateGUI()
+        self.time_label.set_alignment(self.al,1.0)
+        self.dirty=1
+
+    def stop_demo_key(self,widget=None,event=None,*args):
+        self.demomode=0
+        self.updateGUI()
 
     def stop_demo(self,widget,event,*args):
         self.demomode=0
@@ -280,10 +304,10 @@ class Game:
         return tuple(theme_menu)
 
 
-    def extract_theme_menu_items(self,item_factory):
+    def extract_theme_menu_items(self):
         prefix="/Settings/Theme"
         for data in self.theme_data:
-            data['menu_item']=item_factory.get_widget(\
+            data['menu_item']=self.menubar.get_item(\
                                    prefix+"/%(menu_label)s" % data)
 
     def construct_sound_menu(self):
@@ -324,13 +348,13 @@ class Game:
         return tuple(sound_menu)
 
 
-    def extract_sound_menu_items(self,item_factory):
+    def extract_sound_menu_items(self):
         prefix="/Settings/Sound output"
         if os.name!='nt':
             for data in SoundData.sound_data:
-                data['menu_item']=item_factory.get_widget(\
+                data['menu_item']=self.menubar.get_item(\
                          prefix+"/%(menu_label)s" % data)
-            self.soundabout_=item_factory.get_widget(\
+            self.soundabout_=self.menubar.get_item(\
                          prefix+"/What is this about?")
 
 
@@ -347,7 +371,7 @@ class Game:
                 self.hint()
                 if self.gamestate.redcarout():
                         self.doredcarout()
-                
+
 
     def enable_easteregg(self,*args):
         print("Enabling easter egg")
@@ -377,14 +401,12 @@ class Game:
             if os.name!='nt':
                 for data in SoundData.sound_data:
                     if data['action']==soundoutput:
-# Selection of radio items seems to generate two events (pygtk 2.4).
-# One for the selected one and one for the new one.
                         if self.sound_server.getsoundoutput()!=data['id']:
                             self.sound_server.setsoundoutput(data['id'])
                             CondMessageBox.showwarning(
                                 message="This change will only take effect after you restart PyTraffic.",
-                                window=self.window)
-                    
+                                window=self)
+
 
     def setmusic(self,*args):
         if self.callbacks_enabled:
@@ -404,7 +426,7 @@ supported. Because of license issues
 it is often not possible to play mp3
 files.
 """,
-                   window=self.window)
+                   window=self)
 
     def choosemusic(self,*args):
         self.music_chooser.run()
@@ -413,8 +435,6 @@ files.
         if self.callbacks_enabled:
             for data in self.theme_data:
                 if data['action']==theme:
-# Selection of radio items seems to generate two events (pygtk 2.4).
-# One for the selected one and one for the new one.
                     if data['id']!=self.theme_engine.gettheme():
                         self.theme_engine.settheme(data['id'])
                         self.artwork.theme_change()
@@ -439,15 +459,19 @@ files.
             self.on=not(self.on)
             strtime=time.strftime(format,time.localtime(time.time()))
             self.time_label.set_text(strtime)
+        self.dirty=1
 
     def about_dialog_close(self,*args):
-        self.about_dialog.hide()
-        return True
+        self.about_dialog=None
 
     def about(self,*args):
-        self.about_dialog.show()
+        self.about_dialog=AboutDialog(getattr(self,"about_data",{}),
+                                      self.about_version,
+                                      np("libglade/carNred64x64.png"))
+        widgets.run_modal(self.about_dialog,self)
+        self.about_dialog_close()
         return True
- 
+
     def new(self,action=None,menu=None):
             if self.demomode:
                 self.gamestate.new(existing=1)
@@ -458,7 +482,7 @@ files.
             if not(self.gamestate.youvewon):
                 reply=CondMessageBox.askyesno(
                     message="Do you want to abandon the current level?",
-                    window=self.window,
+                    window=self,
                     disable=self.expertmode or self.demomode)
             if self.gamestate.youvewon or reply:
                 availableslots=self.gamestate.offsetsavailable(\
@@ -468,7 +492,7 @@ files.
                     resetpermission=CondMessageBox.askyesno(
                           message="No more unsolved levels of the requested \
 type! Do you want to reset these levels?",
-                          window=self.window,
+                          window=self,
                           disable=0)
                     if resetpermission:
                         self.gamestate.resetsolvedlevels(self.gamestate.type)
@@ -477,7 +501,7 @@ type! Do you want to reset these levels?",
                 self.gamestate.new(existing)
                 self.arena.setupboard()
                 self.updateGUI()
-        
+
     def newgame(self):
         something_bad_happened=0
         try:
@@ -488,10 +512,6 @@ type! Do you want to reset these levels?",
             something_bad_happened=1
             last_error=str(e)
             print(("Exception in newgame",last_error))
-        except Error as e:
-            something_bad_happened=1
-            last_error=str(e)
-            print(("Error in newgame", last_error))
         if something_bad_happened:
             Misc.save_configfile()
             self.default_all()
@@ -501,23 +521,23 @@ type! Do you want to reset these levels?",
 It will be replaced by an empty one.
 I have tried to save a copy as: %s.
 The error was: %s. """ % (Misc.default_configfile,Misc.backup_configfile,last_error),
-                   window=self.window)
+                   window=self)
 
-        if (not self.sound_server.sound_works()) and self.sound_server.sound_has_worked(): 
+        if (not self.sound_server.sound_works()) and self.sound_server.sound_has_worked():
             CondMessageBox.showwarning(
                 message="""There was an error while initializing the sound. Please consult the readme file (via the Help menu)
 The error was: """+self.sound_server.last_error(),
-                window=self.window)
+                window=self)
         if not Hint.hint_enabled:
             CondMessageBox.showwarning(
                 message="""There was an error while initializing the help and demo features. Please consult the readme file (via the Help menu).
 The error was: """+Hint.last_error(),
-                window=self.window)
+                window=self)
         if not ShowHTML.can_display_html():
             CondMessageBox.showwarning(
                 message="""I don't seem to know how to display html on your system. Please point the environment variable PYTRAFFICBROWSER to your favorite browser.
 PyTraffic reported: """+ShowHTML.last_error(),
-                window=self.window)
+                window=self)
 
     def hint(self,*args):
         self.arena.setanimation(True)
@@ -525,7 +545,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
         if not(self.gamestate.youvewon) and not(self.gamestate.dontinsert):
             confirmation=CondMessageBox.askokcancel(
                     message="If you use a hint now the level can no longer be recorded as solved!",
-                    window=self.window,
+                    window=self,
                     disable=self.expertmode or self.demomode)
         else:
             confirmation=1
@@ -547,17 +567,17 @@ PyTraffic reported: """+ShowHTML.last_error(),
              self.gamestate.bestyoucando-1==self.gamestate.nrofmovestaken():
                 CondMessageBox.showinfo(
                          message="Congratulations...you found the shortest possible solution to this level!",
-                         window=self.window,
+                         window=self,
                          disable=self.expertmode)
             elif self.gamestate.hint==0:
                 CondMessageBox.showinfo(
                          message="Congratulations...you solved this level!",
-                         window=self.window,
+                         window=self,
                          disable=self.expertmode)
             else:
                 CondMessageBox.showinfo(
                        message="You solved this level...now next time try to do it all by yourself:-)",
-                       window=self.window,
+                       window=self,
                        disable=self.expertmode)
             self.gamestate.won()
         elif self.demomode:
@@ -570,8 +590,6 @@ PyTraffic reported: """+ShowHTML.last_error(),
         type_dict={0: "Trivial", 1: "Easy", 2: "Intermediate", 3: "Advanced",
                    4: "Expert"}
         type=type_dict[type]
-# Selection of radio items seems to generate two events (pygtk 2.4).
-# One for the selected one and one for the new one.
         if type!=self.gamestate.type:
             if self.demomode:
                     self.gamestate.type=type
@@ -583,7 +601,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
             if  not(self.gamestate.youvewon):
                 reply=CondMessageBox.askyesno(
                        message="Do you want to abandon the current level?",
-                       window=self.window,
+                       window=self,
                        disable=self.expertmode or self.demomode)
             if reply or self.gamestate.youvewon:
                 availableslots=self.gamestate.offsetsavailable(type)
@@ -591,7 +609,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 if not(availableslots):
                     resetpermission=CondMessageBox.askyesno(
                              message="No more unsolved levels of the requested type! Do you want to reset these levels?",
-                             window=self.window,
+                             window=self,
                              disable=0)
                     if resetpermission:
                         self.gamestate.resetsolvedlevels(type)
@@ -616,9 +634,6 @@ PyTraffic reported: """+ShowHTML.last_error(),
         if not self.gamestate.startofhistory():
             self.arena.undo()
 
-#    def location(self):
-#        return "+%s+%s" % self.window.get_position()
-
     def updateGUI(self):
         self.callbacks_enabled=0
         if self.expertmode:
@@ -638,15 +653,15 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.type_label.set_text(self.gamestate.type)
         if not self.gamestate.youvewon:
             self.finished.set_text("Unsolved")
-            self.finished.modify_bg(gtk.gdk.color_parse("red"))
+            self.finished.modify_bg("red")
         elif self.gamestate.hint:
             self.finished.set_text("Solved: %d" % \
                             self.gamestate.solvedinnrofmoves)
-            self.finished.modify_bg(gtk.gdk.color_parse("Orange"))
+            self.finished.modify_bg("Orange")
         else:
             self.finished.set_text("Solved: %d" % \
                             self.gamestate.solvedinnrofmoves)
-            self.finished.modify_bg(gtk.gdk.color_parse("Green"))
+            self.finished.modify_bg("Green")
         self.statisticsdialog.update_statistics(self.gamestate.statistics)
         if os.name!='nt':
             for data in SoundData.sound_data:
@@ -660,18 +675,12 @@ PyTraffic reported: """+ShowHTML.last_error(),
             self.music_.set_active(True)
         else:
             self.music_.set_active(False)
-        
-        if self.theme_engine.theme_has_sound():  
+
+        if self.theme_engine.theme_has_sound():
             self.sound_.set_sensitive(True)
         else:
             self.sound_.set_sensitive(False)
             self.sound_.set_active(False)
-
-#        if self.sound_server.has_music():  
-#            self.music_.set_sensitive(True)
-#	else:
-#            self.sound_.set_active(False)
-#	    self.music_.set_sensitive(False)
 
         if not self.sound_server.sound_works():
             self.sound_.set_sensitive(False)
@@ -685,7 +694,6 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 self.demo_.set_active(True)
                 self.hint_button.set_sensitive(False)
                 self.hint_.set_sensitive(False)
-#                self.arena.set_sensitive(False)
                 self.arena.disable()
                 self.undo_button.set_sensitive(False)
                 self.undo_.set_sensitive(False)
@@ -698,7 +706,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 self.new_button.set_sensitive(False)
                 self.new_.set_sensitive(False)
                 self.hints.set_text("Demo"),
-                self.hints.modify_bg(gtk.gdk.color_parse("yellow"))
+                self.hints.modify_bg("yellow")
                 self.demo_timer.set_running(1)
         else:
             if not(Hint.hint_enabled):
@@ -710,10 +718,8 @@ PyTraffic reported: """+ShowHTML.last_error(),
             self.new_.set_sensitive(True)
             self.new_button.set_sensitive(True)
             if self.gamestate.redcarout():
-#                self.arena.set_sensitive(False)
                  self.arena.disable()
             else:
-#                self.arena.set_sensitive(True)
                 self.arena.enable()
             if not(Hint.hint_enabled) or self.gamestate.redcarout():
                 self.hint_button.set_sensitive(False)
@@ -743,21 +749,18 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 self.end_.set_sensitive(True)
             self.hints.set_text("Hint: %d" % self.gamestate.hint)
             if self.gamestate.hint:
-                self.hints.modify_bg(gtk.gdk.color_parse("Orange"))
+                self.hints.modify_bg("Orange")
             else:
                 self.hints.reset_bg()
             self.demo_timer.set_running(0)
         self.arena.update_cursors()
         self.callbacks_enabled=1
+        self.resize_window()
+        self.dirty=1
 
     def quit(self,*args):
         self.save_all()
-        gtk.main_quit()
-        # there is a problem with using sys.exit() if the program has
-        # been suspended while the music is playing.
-        # is this safe?
-        os._exit(0)
-
+        self.running=0
 
     def save_all(self):
         self.artwork.save_bag(self.propertybag)
@@ -768,7 +771,6 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.music_server.save_bag(self.propertybag)
         self.arena.save_bag(self.propertybag)
         self.propertybag['expertmode']=self.expertmode
-#        self.propertybag['location']=self.location()
         self.propertybag.save()
 
     def default_all(self):
@@ -779,7 +781,6 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.gamestate.default_bag(self.propertybag)
         self.statisticsdialog.default_bag(self.propertybag)
         self.arena.default_bag(self.propertybag)
-#        self.propertybag['location']=None
         self.propertybag['expertmode']=0
         self.propertybag['demomode']=0
 
@@ -792,14 +793,184 @@ PyTraffic reported: """+ShowHTML.last_error(),
         self.gamestate.load_bag(self.propertybag)
         self.arena.load_bag(self.propertybag)
         self.arena.setupboard()
-#        if self.propertybag['location']!=None:
-#            self.window.parse_geometry(self.propertybag['location'])
         self.expertmode=self.propertybag['expertmode']
         self.statisticsdialog.load_bag(self.propertybag)
         self.demomode=0
         self.callbacks_enabled=1
         self.updateGUI()
 
+    # ------------------------------------------------- pygame main loop
+
+    def run(self):
+        while self.running:
+            self.pump()
+
+    def canvas_origin(self):
+        return (0,self.menubar.top_height()+self.toolbar.rect.h)
+
+    def resize_window(self):
+        canvas_w,canvas_h=self.arena.size
+        toolbar_min=sum(b.rect.w+4 for b in self.toolbar.buttons)+8
+        width=max(canvas_w,toolbar_min,self.statusbar.min_width(),340)
+        height=(self.menubar.top_height()+self.toolbar.rect.h+
+                canvas_h+self.statusbar.height())
+        if (width,height)!=tuple(self.window.get_size()):
+            self.window=pygame.display.set_mode((width,height))
+        self.toolbar.layout(0,self.menubar.top_height(),width)
+        self.menubar.max_menu_height=height-self.menubar.top_height()-8
+        self.dirty=1
+
+    def _in_canvas(self,pos):
+        x,y=self.canvas_origin()
+        width,height=self.arena.size
+        return 0<=pos[0]-x<width and 0<=pos[1]-y<height
+
+    def _canvas_pos(self,pos):
+        x,y=self.canvas_origin()
+        return (pos[0]-x,pos[1]-y)
+
+    def run_modal(self,widget):
+        self.modal_stack.append(widget)
+        try:
+            while widget.active and self.running:
+                self.pump()
+        finally:
+            self.modal_stack.pop()
+            self.dirty=1
+        return widget.result
+
+    def pump(self,block_ms=None):
+        """One iteration: process pygame events, dispatch due timers,
+        redraw when something changed.  Called by run(), and by modal
+        dialogs (through widgets.run_modal)."""
+        events=pygame.event.get()
+        if not events and block_ms is None:
+            next_ms=Timer.seconds_until_next_event()
+            if next_ms is None:
+                delay=100
+            else:
+                delay=min(int(next_ms*1000)+1,100)
+            if delay>0:
+                pygame.time.wait(delay)
+            events=pygame.event.get()
+        for event in events:
+            self.handle_event(event)
+        Timer.pump()
+        self.redraw()
+
+    def handle_event(self,event):
+        if event.type==pygame.QUIT:
+            self.quit()
+            return
+        if self.modal_stack:
+            self.modal_stack[-1].handle_event(event)
+            self.dirty=1
+            return
+        if event.type==pygame.KEYDOWN:
+            self.handle_key(event)
+            self.dirty=1
+            return
+        if event.type==pygame.MOUSEMOTION:
+            if self.menubar.handle_event(event):
+                self.dirty=1
+            if self._in_canvas(event.pos):
+                self.arena.motion(*self._canvas_pos(event.pos))
+            else:
+                self.arena.pointer_left()
+            return
+        if event.type==pygame.MOUSEBUTTONDOWN:
+            pos=event.pos
+            # the open menu and the statistics panel sit on top of
+            # everything else
+            if self.menubar.handle_event(event):
+                self.dirty=1
+                return
+            if self.statisticsdialog.visible and \
+               self.statisticsdialog.rect.collidepoint(pos):
+                self.statisticsdialog.handle_event(event)
+                self.dirty=1
+                return
+            if self.toolbar.handle_event(event):
+                self.dirty=1
+                return
+            if self._in_canvas(pos):
+                x,y=self._canvas_pos(pos)
+                self.arena.button_press(x,y,event.button)
+                self.dirty=1
+                return
+            if self.menubar.open_item:
+                self.menubar.close()
+                self.dirty=1
+        elif event.type==pygame.MOUSEBUTTONUP:
+            if self.toolbar.handle_event(event):
+                self.dirty=1
+                return
+            if self._in_canvas(event.pos):
+                x,y=self._canvas_pos(event.pos)
+                self.arena.button_release(x,y,event.button)
+                self.dirty=1
+
+    def handle_key(self,event):
+        key=event.key
+        mods=event.mod
+        if key==pygame.K_ESCAPE and \
+           not(mods & (pygame.KMOD_CTRL|pygame.KMOD_ALT)):
+            self.stop_demo_key()
+            return
+        if mods & pygame.KMOD_CTRL:
+            if key==pygame.K_n:
+                self.new()
+            elif key==pygame.K_z:
+                self.undo()
+            elif key==pygame.K_r:
+                self.redo()
+            elif key==pygame.K_b:
+                self.restart()
+            elif key==pygame.K_e:
+                self.gotoend()
+            elif key==pygame.K_d:
+                self.toggle_demo()
+            elif key==pygame.K_h:
+                self.about()
+        elif mods & pygame.KMOD_ALT:
+            if key==pygame.K_i:
+                self.hint()
+            elif key==pygame.K_t:
+                self.show_statistics()
+            elif key==pygame.K_q:
+                self.quit()
+
+    def toggle_demo(self,*args):
+        if self.callbacks_enabled:
+            self.demo_.set_active(not self.demo_.get_active())
+            self.demomode=1 if self.demo_.get_active() else 0
+            self.updateGUI()
+
+    def redraw(self):
+        if not (self.dirty or self.arena.dirty or self.statusbar.dirty):
+            return
+        window=self.window
+        width=window.get_width()
+        self.menubar.rect.w=width
+        self.toolbar.layout(0,self.menubar.top_height(),width)
+        window.fill(widgets.WIDGET_BG)
+        self.arena.draw()
+        window.blit(self.arena.surface,self.canvas_origin())
+        # the menubar, toolbar and status bar are drawn over the canvas
+        # strip (an open menu reaches into it)
+        self.menubar.draw(window,pygame.mouse.get_pos())
+        self.toolbar.draw(window,pygame.mouse.get_pos())
+        statusbar_y=window.get_height()-self.statusbar.height()
+        self.statusbar.draw(window,0,statusbar_y)
+        if self.statisticsdialog.visible:
+            self.statisticsdialog.draw(window)
+        if self.modal_stack:
+            self.modal_stack[-1].draw(window)
+        pygame.display.flip()
+        self.dirty=0
+        self.statusbar.dirty=0
+
+
 if __name__=='__main__':
-    Game()
-    gtk.main()
+    game=Game()
+    game.run()

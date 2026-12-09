@@ -71,7 +71,10 @@ class LevelSelector:
                                      existing)
 
     def offsetstotal(self,min,max):
-        return (self.tooffset(max)-self.tooffset(min))/8
+        # integer division: in Python 2 `/` on ints floored, and the
+        # result feeds the "Total" counters shown in the statistics
+        # dialog (a py3 float like "17851.0" would show there)
+        return (self.tooffset(max)-self.tooffset(min))//8
 
     def solvedlevelsbetweenbounds(self,min,max):
 #should be done with filter!

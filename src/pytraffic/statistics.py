@@ -19,42 +19,57 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import os
-from . import misc as Misc
-import gtk
-import gtk.glade
-import sys
+## pygame rewrite (M2): the libglade StatisticsWindow becomes a
+## non-modal overlay panel on the main window (pygame has no separate
+## top-level windows).  The statistics *data* still lives in
+## GameState; this dialog only shows it and remembers whether it was
+## visible across sessions.
 
-np=Misc.normalize_path
+import pygame
+from . import widgets
+
 
 class StatisticsDialog:
     def __init__(self,parent=None):
-        tree=gtk.glade.XML(np("libglade/StatisticsWindow.glade"))
-        self.window=tree.get_widget("StatisticsWindow")
-        self.window.set_destroy_with_parent(True)
-        # transient does not work well on nt
-        if parent and os.name!='nt':
-                self.window.set_transient_for(parent)
-        self.intermediate_solved=tree.get_widget("intermediate_solved")
-        self.intermediate_total=tree.get_widget("intermediate_total")
-        self.advanced_solved=tree.get_widget("advanced_solved")
-        self.advanced_total=tree.get_widget("advanced_total")
-        self.expert_solved=tree.get_widget("expert_solved")
-        self.expert_total=tree.get_widget("expert_total")
-        events={"on_StatisticsWindow_delete_event" : self.hide}
-        tree.signal_autoconnect(events)
-        
+        self.visible=0
+        self._visible=0
+        self.statistics=None
+        self.font_obj=widgets.font(15)
+        self.title_font=widgets.font(16,bold=True)
+        self.rect=pygame.Rect(0,0,0,0)
+        self.close_button=widgets.Button("Close",self._on_close)
+        self.dirty=True
+
+    def _on_close(self,button):
+        self.hide()
+
+    def layout(self,screen):
+        rows=[(t,self.statistics[t]) for t in
+              ("Intermediate","Advanced","Expert")] \
+             if self.statistics else []
+        w=max([self.title_font.size("Statistics")[0]]+
+              [self.font_obj.size("%s  Solved: %s / Total: %s" %
+               (t,s['Solved'],s['Total']))[0] for t,s in rows]+[220])+40
+        w=min(w,screen[0]-16)
+        h=self.title_font.get_height()+len(rows)* \
+              (self.font_obj.get_height()+10)+self.close_button.rect.h+40
+        h=min(h,screen[1]-16)
+        self.rect=pygame.Rect(max(4,(screen[0]-w)//2),max(4,(screen[1]-h)//2),
+                              w,h)
+        self.close_button.rect.bottomright=(self.rect.right-8,
+                                            self.rect.bottom-8)
+
     def show(self):
-        self.window.show_all()
+        self.visible=1
         self._visible=1
+        self.dirty=True
 
     def hide(self,*args):
-        self.window.hide_all()
-# at one point this seemed necessary...don't remember why...
-#        self.window.unrealize()
+        self.visible=0
         self._visible=0
+        self.dirty=True
         return True
-        
+
     def save_bag(self,propertybag):
         propertybag['statistics']=self._visible
 
@@ -69,18 +84,45 @@ class StatisticsDialog:
             self.hide()
 
     def update_statistics(self,statistics):
-        self.intermediate_solved.set_text(
-            str(statistics['Intermediate']['Solved']))
-        self.intermediate_total.set_text(
-            str(statistics['Intermediate']['Total']))
+        self.statistics=statistics
+        self.dirty=True
 
-        self.advanced_solved.set_text(
-            str(statistics['Advanced']['Solved']))
-        self.advanced_total.set_text(
-            str(statistics['Advanced']['Total']))
+    def draw(self,surface):
+        if not self.visible:
+            return
+        screen=surface.get_size()
+        self.layout(screen)
+        pygame.draw.rect(surface,widgets.DIALOG_BG,self.rect)
+        pygame.draw.rect(surface,widgets.WIDGET_DARK,self.rect,1)
+        pygame.draw.line(surface,widgets.WIDGET_LIGHT,self.rect.topleft,
+                         (self.rect.right-1,self.rect.top))
+        pygame.draw.line(surface,widgets.WIDGET_LIGHT,self.rect.topleft,
+                         (self.rect.left,self.rect.bottom-1))
+        title=self.title_font.render("Statistics",True,widgets.WIDGET_BLACK)
+        surface.blit(title,(self.rect.x+12,self.rect.y+10))
+        y=self.rect.y+16+self.title_font.get_height()
+        if self.statistics:
+            for type,stats in (("Intermediate",self.statistics["Intermediate"]),
+                               ("Advanced",self.statistics["Advanced"]),
+                               ("Expert",self.statistics["Expert"])):
+                text=self.font_obj.render(
+                    "%s  Solved: %s / Total: %s" %
+                    (type,stats['Solved'],stats['Total']),
+                    True,widgets.WIDGET_BLACK)
+                surface.blit(text,(self.rect.x+24,y))
+                y+=self.font_obj.get_height()+10
+        self.close_button.draw(surface)
 
-        self.expert_solved.set_text(
-            str(statistics['Expert']['Solved']))
-        self.expert_total.set_text(str(statistics['Expert']['Total']))
-
-        
+    def handle_event(self,event):
+        """Consume events inside the panel; clicks outside are left to
+        the game (the panel is non-modal)."""
+        if not self.visible:
+            return False
+        if event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE:
+            self.hide()
+            return True
+        if event.type in (pygame.MOUSEBUTTONDOWN,pygame.MOUSEBUTTONUP) \
+           and self.rect.collidepoint(event.pos):
+            self.close_button.handle_event(event)
+            return True
+        return False

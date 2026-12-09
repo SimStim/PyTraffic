@@ -19,19 +19,16 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
+## pygame rewrite (M2).  Car sprites live on the pygame canvas; drag
+## and drop logic, animation and the play field logic are ported
+## one-to-one.  The gtk popup menu of the easter egg is replaced by a
+## direct message box (the feature itself remains unfinished, as in
+## the original).
 
-
-
-import sys
 from . import misc as Misc
-import copy
 from . import cond_message_box as CondMessageBox
-from . import game_state as GameState
 from . import canvas as Canvas
-import gobject
-import gtk
-
-from . import board as Board
+from . import timer as Timer
 
 
 class Car:
@@ -51,7 +48,6 @@ class Car:
         bpx,bpy=basepoint
         self.im=Canvas.ScreenImageItem(image,bpx,bpy)
         arena.add(x,y,self.im)
-        bpx,bpy=basepoint
         self.init_drag_and_drop()
         self.im.connect("button_press_event",self.do_popup)
         self.enable()
@@ -66,11 +62,7 @@ class Car:
         if event.button!=3:
             return False
         if self.arena.gamestate.easteregg:
-                self.arena.popup.popup(None,
-                                       None,
-                                       None,
-                                       event.button,
-                                       event.get_time())
+                self.arena.order()
         return True
 
     def init_drag_and_drop(self):
@@ -84,12 +76,7 @@ class Car:
                           self.arena.gamestate.play_area(self.id)
         if ((toprow!=bottomrow) or (leftcolumn!=rightcolumn)) \
                              and not(self.disabled):
-            if self.horizontal:
-#                self.im.set_cursor(gtk.gdk.Cursor(gtk.gdk.SB_H_DOUBLE_ARROW))
-                self.im.set_cursor(gtk.gdk.Cursor(gtk.gdk.HAND2))
-            else:
-#                self.im.set_cursor(gtk.gdk.Cursor(gtk.gdk.SB_V_DOUBLE_ARROW))
-                self.im.set_cursor(gtk.gdk.Cursor(gtk.gdk.HAND2))
+            self.im.set_cursor(Canvas.CURSOR_HAND)
         else:
                 self.im.set_cursor(None)
 
@@ -125,8 +112,8 @@ class Car:
             else:
                 self.im.set_coords(cnt, other)
             if cnt!=dest:
-                gobject.timeout_add(\
-                    delay_ms, lambda f= self.move_a_bit_inner,
+                Timer.timeout_add(\
+                    delay_ms, lambda f=self.move_a_bit_inner,
                     cnt=cnt,
                     dest=dest,
                     other=other,
@@ -137,7 +124,7 @@ class Car:
 #    """Annimate the movement of a Car from one square to another.
 #    All written by Jesse Weinstein."""
 
-    def animated_move(self, row, col): 
+    def animated_move(self, row, col):
         ox, oy=Misc.togridpoint(self.row, self.col)
         x,y=Misc.togridpoint(row,col)
         if x==ox:
@@ -146,10 +133,10 @@ class Car:
             self.move_a_bit_inner(ox, x, y, 1)
         self.row=row
         self.col=col
-        
+
     def startdrag(self,window,e):
         if e.button!=1 or \
-           e.type!=gtk.gdk.BUTTON_PRESS or \
+           e.type!=Canvas.BUTTON_PRESS or \
            self.disabled:
             return False
         toprow,bottomrow,leftcolumn,rightcolumn=\
@@ -162,7 +149,7 @@ class Car:
             self.upperleftx,self.upperlefty=Misc.togridpoint(toprow,
                                                              leftcolumn)
             self.lowerrightx,self.lowerrighty=Misc.togridpoint(bottomrow,
-                                                               rightcolumn)
+                                                             rightcolumn)
             self.xorg,self.yorg=\
                         self.arena.convert_to_world_coordinates(e.x,e.y)
         else:
@@ -171,7 +158,7 @@ class Car:
         return True
 
     def drag(self,window,e):
-        ex,ey=self.arena.convert_to_world_coordinates(e.x,e.y)       
+        ex,ey=self.arena.convert_to_world_coordinates(e.x,e.y)
         if self.dragging:
             coords=self.ddobject.get_coords()
             upperleftx,upperlefty=coords
@@ -204,7 +191,6 @@ class Car:
             if self.arena.gamestate.redcarout():
                 self.arena.doredcarout()
         return True
-                    
 
 
 class Arena(Canvas.Canvas):
@@ -220,11 +206,6 @@ class Arena(Canvas.Canvas):
         self.artwork=game.artwork
         self.carlist=[]
         self.background=None
-        self.popup=gtk.Menu()
-        self.popup_item=gtk.MenuItem("Order this car")
-        self.popup.append(self.popup_item)
-        self.popup_item.show()
-        self.popup_item.connect("activate",self.order)
         self.setanimation(0)
 
     def update_cursors(self):
@@ -242,7 +223,7 @@ class Arena(Canvas.Canvas):
     def order(self,*args):
         self.gamestate.easteregg=0
         CondMessageBox.showinfo(message="""This feature is being worked on. Please check in later. ;-)""",
-                                window=self.game.window)
+                                window=self.game)
 
     def domove(self,index,row,col):
         self.gamestate.domove(index,row,col)
@@ -274,7 +255,7 @@ class Arena(Canvas.Canvas):
             index=index+1
             self.carlist.append(c)
         self.pack()
-        
+
     def destroycars(self):
         for c in self.carlist:
             c.destroy()
@@ -307,7 +288,7 @@ class Arena(Canvas.Canvas):
         self.gamestate.redo()
         self.setanimation(False)
         self.updateGUI()
-        
+
     def undo(self):
         self.setanimation(True)
         index,origrow,origcol,row,col=self.gamestate.lastmove()
@@ -322,7 +303,7 @@ class Arena(Canvas.Canvas):
 
     def getanimation(self):
         return self.animation
-        
+
 
     def default_bag(self,propertybag):
         pass
@@ -332,6 +313,4 @@ class Arena(Canvas.Canvas):
 
     def save_bag(self,propertybag):
         pass
-
-
 

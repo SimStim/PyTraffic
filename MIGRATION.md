@@ -189,3 +189,53 @@ Move flow is strictly one-directional: presentation calls
   `libglade/*.glade` files) is the big port question; framework choice
   deliberately deferred.
 
+## M2 addendum: pygame UI rewrite (2026-12)
+
+The presentation layer was rewritten once, from scratch, on pygame(-ce)
+as decided above. What replaced what:
+
+| gtk-era                                | now                                            |
+| -------------------------------------- | ---------------------------------------------- |
+| `gtk.DrawingArea` canvas + expose/invalid-rect redraws | `canvas.Canvas`: plain surface + sprite list; `refresh()` marks dirty, the owner redraws once per loop iteration |
+| `gtk.gdk.Rectangle`                    | `canvas.SmartRectangle` (same union/intersect semantics, incl. the (0,0) origin quirk) |
+| `gtk.Image`/pixbufs, `PixmapCache` (pixmap+mask for clip blits) | `image_cache.ImageCache` returning pygame surfaces with alpha; `PixmapCache` dropped (pygame blits alpha directly) |
+| `gobject` timers (`Timer`, `Idler`, `timeout_add` recursion in `Car.move_a_bit_inner`) | pure-Python scheduler in `timer.py`; the main loop sleeps until the next due timer (`pygame.time.wait`, capped at 100 ms) — event-driven/idle-blocking, no busy 60 FPS loop |
+| gtk item factory menus (radio/check items, nested branches) | `widgets.MenuBar` built from the *same tuple list*; nested branches render as indented sections; dropdowns split into columns when taller than the window |
+| gtk toolbar (stock icons)              | `widgets.Toolbar` with text buttons (`New First Undo Redo End Hint`) |
+| `gtk.Menu` easter-egg popup            | direct message box (feature remains unfinished, as in the original) |
+| four `libglade/*.glade` dialogs + `gtk.MessageDialog` | pygame overlay dialogs: `cond_message_box` (info/warning/ok-cancel/yes-no), `statistics`, `music_chooser` + list-based `MusicBrowserDialog`, About (texts parsed from the original .glade with ElementTree so the strings keep a single source) |
+| `gtk.glade` file browser               | simple directory list (`..` to go up, Select/Cancel) |
+| `MusicServer` (gobject signals/properties) | plain object with `connect()`/`_emit()`; service boundary (SoundServer argument) unchanged |
+| gtk status bar (`SmartLabel`/`BottomBar`, `modify_bg` colours) | pygame labels drawn into status cells; colour names ("red"/"Orange"/"Green"/"yellow") preserved |
+| `gtk.gdk.Cursor(HAND2)`                | `pygame.SYSTEM_CURSOR_HAND` |
+| `Main.py` (`gtk.main()`)               | `main.py`/`__main__.py`; `Game.run()` owns the loop, `Game.pump()` one iteration (also drives modal loops and timers) |
+
+New module: `widgets.py` — the small pygame widget kit shared by the
+game and the dialogs (fonts, Button/CheckButton/Entry/ListBox, MenuBar,
+Toolbar, Dialog base, `run_modal`).  Kept the original call conventions
+where practical (stringly-typed item events, handler registries,
+`(action, menu_item)` menu callbacks, `set_active/get_active/
+set_sensitive`, basepoints in screen coordinates, world/screen affine
+transforms via `affine_2d`).
+
+Details worth recording:
+
+- The themes ship **pre-transformed** background/car images plus
+  basepoints, so no image rotation is done at runtime — exactly the
+  old model ("no coordinate transform is applied to a ScreenImageItem").
+- `Canvas.pack()` shifts the world-to-screen transform when the union
+  of the bounding boxes starts left/above the origin (e.g. DeLuxe3D's
+  background lands at x≈-3.8), so nothing is clipped; the old gtk
+  window silently clipped those pixels.
+- Window size is derived from the current theme's background bounding
+  box (+ menu/toolbar/status bar heights) and resizes on theme change.
+- Keyboard accelerators ported: Ctrl+N/B/Z/R/E/D/H, Alt+I/T/Q, Esc
+  stops the demo.
+- Found during M2 and fixed: `level_selector.offsetstotal()` used
+  Python-2 integer division; on Python 3 the statistics "Total" values
+  rendered as floats (`17851.0`). Now `//`.
+- Sound/music stays on the `_sdl_mixer` path (import fails gracefully,
+  sound UI shows insensitive) until M3 swaps in `pygame.mixer`.
+- `hint`/demo stay disabled until M4; the corresponding menu entries
+  are insensitive, mirroring the original behaviour without `_hint.so`.
+

@@ -1,7 +1,12 @@
 import os
 import sys
 os.environ['LANG']='C'
-import gtk
+import pygame
 from . import game as Game
-Game.Game()
-gtk.main()
+
+def main():
+    game=Game.Game()
+    game.run()
+
+if __name__=='__main__':
+    main()

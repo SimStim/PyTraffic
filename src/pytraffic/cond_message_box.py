@@ -19,22 +19,95 @@
 ## 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 ##
 
-import gtk
+## pygame rewrite (M2): the gtk.MessageDialog family becomes a modal
+## overlay box on the main window.  The `window` argument may be the
+## Game object (preferred: it keeps pumping timers and redrawing) or
+## anything else, in which case a bare local loop is used.
 
-    
+import pygame
+from . import widgets
+
+INFO=1
+WARNING=2
+QUESTION=3
+
+
+class MessageBox(widgets.Dialog):
+
+    def __init__(self,message,kind=INFO,buttons=("OK",),size=15):
+        widgets.Dialog.__init__(self,"PyTraffic")
+        self.font_obj=widgets.font(size)
+        self.message=message
+        self.kind=kind
+        self.max_width=440
+        self._lines=None
+        self._lines_width=None
+        for label in buttons:
+            self.add_button(label,self._on_button)
+
+    def _icon_size(self):
+        return 32
+
+    def _wrap(self,width):
+        if self._lines is None or self._lines_width!=width:
+            self._lines=widgets.wrap_text(self.message,self.font_obj,width)
+            self._lines_width=width
+        return self._lines
+
+    def content_height(self,width):
+        lines=self._wrap(width-88)
+        text_h=len(lines)*self.font_obj.get_height()
+        return max(text_h+26,self._icon_size()+26)
+
+    def _on_button(self,button):
+        # index of the pressed button; the first button is the
+        # affirmative response (OK/Yes), as with the gtk dialogs
+        index=self.buttons.index(button)
+        self.close(index)
+
+    def draw_content(self,surface,box):
+        title_h=self.font_obj.get_height()+8
+        y=box.y+title_h+12
+        icon=self._icon_surface()
+        x=box.x+24
+        if icon is not None:
+            surface.blit(icon,(x,y))
+            x+=icon.get_width()+16
+        for line in self._wrap(box.w-88):
+            text=self.font_obj.render(line,True,widgets.WIDGET_BLACK)
+            surface.blit(text,(x,y))
+            y+=self.font_obj.get_height()+2
+
+    def _icon_surface(self):
+        size=32
+        s=pygame.Surface((size,size),pygame.SRCALPHA)
+        if self.kind==INFO:
+            color=(60,60,200)
+            glyph="i"
+        elif self.kind==WARNING:
+            color=(200,140,0)
+            glyph="!"
+        else:
+            color=(60,140,60)
+            glyph="?"
+        pygame.draw.circle(s,color,(size//2,size//2),size//2-1)
+        pygame.draw.circle(s,(255,255,255),(size//2,size//2),size//2-3,1)
+        f=widgets.font(24,bold=True)
+        text=f.render(glyph,True,(255,255,255))
+        s.blit(text,text.get_rect(center=s.get_rect().center))
+        return s
+
+
+def _run(box,window):
+    result=widgets.run_modal(box,window)
+    return result
+
 
 def askokcancel(message,window=None,disable=0):
     if not disable:
-        dialog=gtk.MessageDialog(type=gtk.MESSAGE_QUESTION,
-                                 flags=gtk.DIALOG_MODAL|\
-                                       gtk.DIALOG_DESTROY_WITH_PARENT,
-                                 buttons=gtk.BUTTONS_OK_CANCEL,
-                                 message_format=message)
-        if window:
-            dialog.set_transient_for(window)
-        response_id=dialog.run()
-        dialog.destroy()
-        if response_id==gtk.RESPONSE_OK:
+        box=MessageBox(message,kind=QUESTION,buttons=("OK","Cancel"))
+        result=_run(box,window)
+        if result==0:
             return 1
         else:
             return 0
@@ -43,17 +116,9 @@ def askokcancel(message,window=None,disable=0):
 
 def askyesno(message,window=None,disable=0):
     if not disable:
-        dialog=gtk.MessageDialog(type=gtk.MESSAGE_QUESTION,
-                                 flags=gtk.DIALOG_MODAL|\
-                                       gtk.DIALOG_DESTROY_WITH_PARENT,
-                                 buttons=gtk.BUTTONS_YES_NO,
-                                 message_format=message)
-        if window:
-            dialog.set_transient_for(window)
-        dialog.set_modal(True)
-        response_id=dialog.run()
-        dialog.destroy()
-        if response_id==gtk.RESPONSE_YES:
+        box=MessageBox(message,kind=QUESTION,buttons=("Yes","No"))
+        result=_run(box,window)
+        if result==0:
             return 1
         else:
             return 0
@@ -62,24 +127,10 @@ def askyesno(message,window=None,disable=0):
 
 def showinfo(message,window=None,disable=0):
     if not disable:
-        dialog=gtk.MessageDialog(type=gtk.MESSAGE_INFO,
-                                 flags=gtk.DIALOG_MODAL|\
-                                       gtk.DIALOG_DESTROY_WITH_PARENT,
-                                 buttons=gtk.BUTTONS_OK,
-                                 message_format=message)
-        if window:
-            dialog.set_transient_for(window)
-        dialog.run()
-        dialog.destroy()
+        box=MessageBox(message,kind=INFO,buttons=("OK",))
+        _run(box,window)
 
 def showwarning(message,window=None,disable=0):
     if not disable:
-        dialog=gtk.MessageDialog(type=gtk.MESSAGE_WARNING,
-                                 flags=gtk.DIALOG_MODAL|\
-                                       gtk.DIALOG_DESTROY_WITH_PARENT,
-                                 buttons=gtk.BUTTONS_OK,
-                                 message_format=message)
-        if window:
-            dialog.set_transient_for(window)
-        dialog.run()
-        dialog.destroy()
+        box=MessageBox(message,kind=WARNING,buttons=("OK",))
+        _run(box,window)
