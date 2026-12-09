@@ -334,15 +334,48 @@ Implementation notes:
 - `bestmove` raises `ValueError` on an already-won or unsolvable
   position; the game never does either (see below).
 
-About the size-agnostic design note above: the delivered solver is
-6x6-specific, exactly like the original C extension — the strip
-table, the win test ([2,4,1,2], row 2) and the 24-bit rows/cols
-layout are constants of the module.  Generalising to N x N starts
-with the strip pattern table itself (per the note, 7/8-cell strips
-need 22/29 patterns at 5 bits), which changes the packed-board layout
-that the `bestmove`/`findlevel` API exposes; the search machinery
-successors / BFS / suffix walk is written against the strip encoding
-and would carry over once tables and masks are generated for N.
+Follow-up (same session): the solver was made size independent after
+all, in response to the design note above.  The `_Solver` class is
+parameterised by (N, exit_row) and derives everything else from those
+two values:
+
+- the strip pattern table is *enumerated*, not copied: empty strip,
+  single length-2 cars left to right, single length-3 cars, then the
+  pairs of length-2 cars -- 16 patterns for 6-cell strips, 22 for
+  7-cell, 29 for 8-cell (the note's counts), 4/5/5 bits wide.  For
+  (6, row 2) the generated table is checked against
+  `hint.gtrafficstrips` when the solver is created and it refuses to
+  run on a mismatch, so the game's format cannot silently drift;
+- the packed layout generalises: rows in the low N*bits bits,
+  columns above that (24/35/40 bits for N=6/7/8);
+- the win test becomes "exit-row strip == the single length-2 car at
+  column N-2"; `bestyoucando` keeps the +1 exit-move convention;
+- every move stays reversible at any N, which is what the reverse
+  sweep in `bestmove` relies on.
+
+The public API is unchanged for the game: `bestmove`/`findlevel` keep
+their call signatures (board.py and game_state.py untouched), with
+optional `n`/`exit_row` keyword arguments defaulting to the game
+geometry.  `findlevel` uses the database walk for (6, row 2) -- the
+only geometry the shipped database describes -- and falls back to
+certified random sampling (blocker seeding plus breadth-first
+certification, car count adapted) elsewhere: correct by construction,
+fast for Trivial (~0.01 s/level at 7x7) and slow for Easy (~7
+s/level at 7x7), because without a precomputed database hard
+positions are rare needles; a future board size would ship its own
+level database, which the database-walk path consumes directly.
+
+Nothing outside hint.py was touched.  That 6x6 behaviour is unchanged
+is proven by a differential test against the pre-refactoring module:
+`_successors` identical *as ordered lists* (bestmove's tie-breaking
+picks the first optimum, so order matters) on all 18,985 database
+levels and 360 walk positions, `bestmove` identical on 480 positions,
+optimal paths identical, and `findlevel` results identical under 300
+fixed random seeds.  The new geometries are validated against an
+independent car-level reference (interval-sweep move legality, own
+BFS): identical successor sets at 7x7 (72 positions) and 8x8, optimal
+`bestmove` walks at 7x7, and exactly certified generated levels at
+7x7 for both bands.
 
 `game.py` changes (all in hint territory):
 
