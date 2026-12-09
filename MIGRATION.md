@@ -114,6 +114,24 @@ by `Game.py`). Updated: `theme_search_path` and the default `themes`
 list, since all themes now live under a single `themes/` directory.
 Default theme is still `DeLuxe3DLowRes` (first entry).
 
+## Framework decisions (2026-12)
+
+1. **Desktop UI: pygame(-ce).** The game is a sprite-canvas with affine
+   transforms and drag events — pygame's native model. GTK-coupled
+   modules (canvas, artwork, smart_label, bottom_bar, game, the four
+   glade dialogs) get rewritten once; game logic is a straight port.
+2. **Android: full native Kotlin rewrite** (separate future project,
+   code bases are not kept in sync). This repo remains the reference
+   implementation/spec for rules, level format, and assets.
+3. **Hint solver: pure Python** replaces `_hint.so` in the Python
+   codebase; the Kotlin app implements its own solver. Battery note:
+   the solver is irrelevant for power draw (runs milliseconds per hint
+   click on a turn-based game) — what matters is that the render loop
+   is event-driven/idle-blocking instead of a busy 60 FPS loop.
+4. **Music:** the single `.s3m` track is converted to OGG (pygame
+   wheels cannot play S3M); original `.s3m` + copyright stays in
+   `docs/` for provenance.
+
 ## Known issues fixed before the port (2026-12)
 
 - `canvas.py`: removed `SimpleTestApp` — referenced an undefined
