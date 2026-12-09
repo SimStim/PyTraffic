@@ -21,11 +21,23 @@ for what changed and [MILESTONES.md](MILESTONES.md) for the tracker.
 
 ## Install & run
 
+From a checkout (contributors):
+
 ```sh
-pip install .            # from a checkout of this repository
+pip install .
 pytraffic                # console entry point
 python -m pytraffic      # equivalent
 ```
+
+Straight from GitHub — no checkout needed (works today):
+
+```sh
+pip install git+https://github.com/SimStim/pyTraffic.git
+pipx install git+https://github.com/SimStim/pyTraffic.git   # isolated app install
+```
+
+Once published to PyPI, the canonical commands become
+`pip install pytraffic` / `pipx install pytraffic`.
 
 ## Configuration
 
