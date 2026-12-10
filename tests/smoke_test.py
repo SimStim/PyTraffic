@@ -42,6 +42,7 @@ import random
 import signal
 import importlib
 import pkgutil
+import warnings
 
 _failures=[]
 
@@ -180,7 +181,7 @@ def test_game():
     # one offscreen frame with real content (not a flat fill)
     game.dirty=1
     game.redraw()
-    surface=pygame.display.get_surface()
+    surface=game.window
     colors=set()
     for x in range(0,surface.get_width(),13):
         for y in range(0,surface.get_height(),13):
@@ -291,13 +292,29 @@ def test_game():
 
     # the canvas centres when the window is larger than needed
     old_origin=game.canvas_origin()
-    game.window=pygame.display.set_mode(
-        (game.window.get_width()+100,game.window.get_height()+80),
-        pygame.RESIZABLE)
+    game._window.size=(game.window.get_width()+100,
+                       game.window.get_height()+80)
     game.resize_window()
     new_origin=game.canvas_origin()
     check("canvas centres in a larger window",
           new_origin[0]>old_origin[0] and new_origin[1]>old_origin[1])
+
+    # the window is created through the SDL2 Window API: a fullscreen
+    # toggle (and any resize it triggers) must not emit pygame
+    # warnings -- the legacy display layer had to re-create windows
+    # ("re-creating window in toggle_fullscreen") and deprecated its
+    # Window bridge ("Please use Window.get_surface ...")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        game.toggle_fullscreen()
+        game.pump()
+        game.toggle_fullscreen()
+        game.pump()
+    bad=[str(w.message) for w in caught
+         if "re-creating window" in str(w.message) or
+            "Please use Window.get_surface" in str(w.message)]
+    check("fullscreen toggles emit no pygame warnings",not bad,
+          "(%s)" % "; ".join(bad[:3]))
 
     # the settings dropdown fits into the window
     game.menubar.open_item=game.menubar.get_item('/Settings')

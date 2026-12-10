@@ -806,10 +806,15 @@ class Dialog:
 def run_modal(widget,window=None):
     """Run `widget` modally.  When `window` exposes a pump() (the Game
     object) the host loop keeps running (timers tick, screen updates);
-    otherwise we fall back to a bare local loop."""
+    otherwise we fall back to a bare local loop -- which needs a
+    legacy display surface (the game creates its window through the
+    SDL2 Window API, so it always provides a pump())."""
     if hasattr(window,"pump"):
         return window.run_modal(widget)
     screen=pygame.display.get_surface()
+    if screen is None:
+        raise RuntimeError("run_modal needs a pump()-capable window "
+                           "(e.g. the Game object)")
     while widget.active:
         for event in pygame.event.get():
             widget.handle_event(event)

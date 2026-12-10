@@ -737,6 +737,39 @@ format.  All statements were checked against the code (menu layout,
 sound_data.py, theme_engine.py, misc.py geometry, hint.py timings).
 
 
+### The window moves to the SDL2 Window API (no more fullscreen warning)
+
+Toggling fullscreen printed `Warning: re-creating window in
+toggle_fullscreen`.  pygame-ce's legacy display layer re-creates the
+window whenever the fullscreen surface size differs from the window's
+own size (and on X11 when leaving fullscreen, working around a buggy
+SDL path), and the bridge the game used for maximize/minimum-size,
+`Window.from_display_module()`, is deprecated with removal promised.
+
+The game now creates its window through pygame-ce's Window API:
+`pygame.Window(..., resizable=True)`, the drawing surface is
+`window.get_surface()` (the same object follows window resizes —
+verified by probe), growth uses the `window.size` setter, the frame
+is presented with `window.flip()`, the icon with `window.set_icon`,
+and fullscreen with `set_fullscreen(desktop=True)`/`set_windowed()`,
+which SDL performs in place — no re-creation, no warning.  The
+fullscreen state lives in `Game._fullscreen` (pygame-ce exposes no
+window flags); a window-manager-side toggle desyncs it once and the
+next press is a no-op that re-syncs.  The dummy video driver has no
+fullscreen support and raises `pygame.error`, which is swallowed.
+
+Consequences: pygame-ce ≥ 2.5 is a hard requirement now (stock pygame
+has no `pygame.Window`; README and the in-game readme say so), and
+`pygame.display.get_surface()` is `None` for such windows — so
+`widgets.run_modal`'s bare fallback (no pump()-capable host) raises a
+clear error instead of drawing on nothing, and the smoke test uses
+`game.window` / `game._window.size` directly.  A recorded-warnings
+smoke check asserts that the toggles emit neither the re-creation
+warning nor the deprecation warning.  (The `TestApp` harness at the
+bottom of canvas.py still uses the legacy display API; it is a
+standalone development tool, not part of the game.)
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

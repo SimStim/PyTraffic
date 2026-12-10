@@ -16,8 +16,8 @@ for what changed and [MILESTONES.md](MILESTONES.md) for the tracker.
 ## Requirements
 
 - Python 3.12+
-- pygame-ce 2.5+ (stock `pygame` works too, but they are mutually
-  exclusive — install exactly one)
+- pygame-ce 2.5+ (the game drives its window through pygame-ce's
+  Window API, which stock `pygame` does not provide)
 
 ## Install & run
 

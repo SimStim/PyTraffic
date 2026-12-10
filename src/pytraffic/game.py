@@ -143,16 +143,25 @@ class Game:
         self.modal_stack=[]
         pygame.init()
         self._apply_font_scale()
-        pygame.display.set_caption("PyTraffic")
-        try:
-            icon=pygame.image.load(np("libglade/carNred64x64.png"))
-            pygame.display.set_icon(icon)
-        except pygame.error:
-            pass
+# The window is created through the SDL2 Window API (pygame-ce): the
+# legacy pygame.display surface layer cannot switch fullscreen without
+# destroying and re-creating the window (it warns "re-creating window
+# in toggle_fullscreen") and its Window bridge is deprecated.
+# self.window is the drawing surface (get_surface() keeps returning
+# the same object and follows window resizes), self._window is the
+# window handle used for maximize/fullscreen/minimum-size.
+        self._fullscreen=0
         # provisional size; the exact size follows from the theme's
         # background once the board is set up (see resize_window).
         # RESIZABLE: the user may resize/maximize the window freely.
-        self.window=pygame.display.set_mode((700,560),pygame.RESIZABLE)
+        self._window=pygame.Window("PyTraffic",size=(700,560),
+                                   resizable=True)
+        self.window=self._window.get_surface()
+        try:
+            icon=pygame.image.load(np("libglade/carNred64x64.png"))
+            self._window.set_icon(icon)
+        except pygame.error:
+            pass
         sound_menu=self.construct_sound_menu()
         self.theme_engine=ThemeEngine.ThemeEngine()
         self.create_theme_data()
@@ -476,25 +485,29 @@ class Game:
     # --------------------------------------------------------- window
 
     def _sdl_window(self):
-        try:
-            from pygame._sdl2.video import Window
-            return Window.from_display_module()
-        except Exception:
-            return None
+        return self._window
 
     def maximize(self,*args):
-        window=self._sdl_window()
-        if window is not None:
-            try:
-                window.maximize()
-            except pygame.error:
-                pass
+        try:
+            self._window.maximize()
+        except pygame.error:
+            pass
         self.dirty=1
 
     def toggle_fullscreen(self,*args):
+# The SDL2 window API switches the existing window in place.  The
+# fullscreen state is tracked in _fullscreen because pygame-ce does
+# not expose the window flags; a window manager that toggles
+# fullscreen behind our back desyncs the flag once -- the next press
+# is then a harmless no-op that re-syncs it.
         try:
-            pygame.display.toggle_fullscreen()
+            if self._fullscreen:
+                self._window.set_windowed()
+            else:
+                self._window.set_fullscreen(desktop=True)
+            self._fullscreen=not self._fullscreen
         except pygame.error:
+# the dummy video driver (headless runs) has no fullscreen support
             pass
         self.dirty=1
 
@@ -918,10 +931,10 @@ PyTraffic reported: """+ShowHTML.last_error(),
                 canvas_h+self.statusbar.height())
 # the window is freely resizable (RESIZABLE); grow it when the board
 # or the chrome need more room, never shrink -- the user's resize wins
-        current=pygame.display.get_surface().get_size()
+        current=self.window.get_size()
         wanted=(max(width,current[0]),max(height,current[1]))
         if wanted!=current:
-            self.window=pygame.display.set_mode(wanted,pygame.RESIZABLE)
+            self._window.size=wanted
 # and SDL refuses to shrink it below board + menus in the first place
         window=self._sdl_window()
         if window is not None:
@@ -1143,7 +1156,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
             self.statisticsdialog.draw(window)
         if self.modal_stack:
             self.modal_stack[-1].draw(window)
-        pygame.display.flip()
+        self._window.flip()
         self.dirty=0
         self.statusbar.dirty=0
 
