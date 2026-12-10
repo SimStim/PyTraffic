@@ -39,13 +39,12 @@ class PropertyBag(UserDict):
         dirname=os.path.dirname(self.__configfile)
         if dirname:
             os.makedirs(dirname,exist_ok=True)
-        fp=open(self.__configfile,"w")
-        if self.__comment!=None:
+        with open(self.__configfile,"w") as fp:
+            if self.__comment!=None:
                 fp.write(";; %s\n" % self.__comment)
-        fp.write("[%s]\n" % self.__title)
-        for (key,item) in list(self.items()):
-            fp.write("%s=%s\n" % (key,repr(item)))
-        fp.close()
+            fp.write("[%s]\n" % self.__title)
+            for (key,item) in list(self.items()):
+                fp.write("%s=%s\n" % (key,repr(item)))
 
     def load(self,all=False):
         c=configparser.ConfigParser()

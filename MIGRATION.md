@@ -770,6 +770,27 @@ bottom of canvas.py still uses the legacy display API; it is a
 standalone development tool, not part of the game.)
 
 
+### Last-call hygiene (file handles, packaging metadata)
+
+A final review pass before the release fixed three small things.  The
+level database (`ttraffic.levels`, 152 KB) was opened once and kept
+for the game's entire lifetime; it is now read into memory at startup
+and closed — the last leaked file handle (a hidden
+`ResourceWarning: unclosed file` at interpreter exit, visible under
+`python -X dev`) is gone and level loads stop seeking in a file.  The
+user config is written inside a `with` block, and `pyproject.toml`
+gained `[project.urls]` with the repository link for the release
+page.
+
+Reviewed and deliberately left: `show_html`'s boot-time browser
+prints (original 2005 behaviour, informational only), the unwired
+`enable_easteregg` setter (the persisted flag is still honoured by
+arena.py), `showhtml_nt`'s py2-era version check (Windows path,
+untestable here), and Enter-to-default-button in the modal dialogs
+(gtk did this via explicit default-button flags; guessing defaults
+per dialog invites surprises).
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

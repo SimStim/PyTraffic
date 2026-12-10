@@ -30,6 +30,9 @@ dependencies = [
 [project.scripts]
 pytraffic = "pytraffic.main:main"
 
+[project.urls]
+Repository = "https://github.com/SimStim/pyTraffic"
+
 [tool.setuptools]
 package-dir = { "" = "src" }
 
