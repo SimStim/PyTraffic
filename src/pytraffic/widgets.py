@@ -232,45 +232,69 @@ class CheckButton(Widget):
 
 
 class Entry(Widget):
-    """Single line text entry (gtk GtkEntry equivalent)."""
+    """Single line text entry (gtk GtkEntry equivalent): a caret that
+    can be moved with Left/Right/Home/End (or placed by clicking),
+    insertion at the caret, Backspace/Delete.  When the text overflows
+    the field the view follows the caret."""
 
     def __init__(self,text="",width=300,on_activate=None,size=14):
         Widget.__init__(self)
         self.text=text
         self.font_obj=font(size)
+        self.caret=len(text)    # insertion position within self.text
         self.on_activate=on_activate
         self.focused=False
         self.rect.w=width
         self.rect.h=self.font_obj.get_linesize()+8
+        self._start=0           # first visible character (set in draw)
 
     def get_text(self):
         return self.text
 
     def set_text(self,text):
         self.text=text
+        self.caret=len(text)
 
     def draw(self,surface):
         if not self.visible:
             return
         surface.fill((255,255,255),self.rect)
         pygame.draw.rect(surface,WIDGET_DARK,self.rect,1)
-        # show the tail of the text when it overflows
-        shown=self.text
-        while shown and self.font_obj.size(shown)[0]>self.rect.w-12:
-            shown=shown[1:]
+# keep the caret in view: drop characters from the front while the
+# text before the caret overflows (the 2005 widget always showed the
+# tail; now the view follows the caret)
+        maxw=self.rect.w-12
+        start=0
+        while start<self.caret and \
+              self.font_obj.size(self.text[start:self.caret])[0]>maxw:
+            start+=1
+        self._start=start
+        shown=self.text[start:]
         text=self.font_obj.render(shown,True,WIDGET_BLACK)
+        clip=surface.get_clip()
+        surface.set_clip(self.rect)
         tr=text.get_rect(midleft=(self.rect.x+5,self.rect.centery))
         surface.blit(text,tr)
         if self.focused and pygame.time.get_ticks()%800<400:
-            x=self.rect.x+5+self.font_obj.size(shown)[0]
+            cx=self.rect.x+5+self.font_obj.size(shown[:self.caret-start])[0]
             pygame.draw.line(surface,WIDGET_BLACK,
-                             (x,tr.top+1),(x,tr.bottom-1),2)
+                             (cx,tr.top+1),(cx,tr.bottom-1),2)
+        surface.set_clip(clip)
 
     def handle_event(self,event):
         if not (self.visible and self.sensitive):
             return False
         if event.type==pygame.MOUSEBUTTONDOWN and event.button==1:
             self.focused=self.rect.collidepoint(event.pos)
+            if self.focused:
+# place the caret at the clicked character boundary
+                rel=event.pos[0]-self.rect.x-5
+                caret=self._start
+                while caret<len(self.text) and \
+                      self.font_obj.size(
+                          self.text[self._start:caret+1])[0]<rel:
+                    caret+=1
+                self.caret=caret
             return self.focused
         if event.type==pygame.KEYDOWN and self.focused:
             if event.key==pygame.K_RETURN:
@@ -278,13 +302,33 @@ class Entry(Widget):
                     self.on_activate(self)
                 return True
             if event.key==pygame.K_BACKSPACE:
-                self.text=self.text[:-1]
+                if self.caret>0:
+                    self.text=self.text[:self.caret-1]+self.text[self.caret:]
+                    self.caret-=1
+                return True
+            if event.key==pygame.K_DELETE:
+                if self.caret<len(self.text):
+                    self.text=self.text[:self.caret]+self.text[self.caret+1:]
                 return True
             if event.key==pygame.K_ESCAPE:
                 self.focused=False
                 return True
+            if event.key==pygame.K_LEFT:
+                self.caret=max(0,self.caret-1)
+                return True
+            if event.key==pygame.K_RIGHT:
+                self.caret=min(len(self.text),self.caret+1)
+                return True
+            if event.key==pygame.K_HOME:
+                self.caret=0
+                return True
+            if event.key==pygame.K_END:
+                self.caret=len(self.text)
+                return True
             if event.unicode and event.unicode.isprintable():
-                self.text+=event.unicode
+                self.text=self.text[:self.caret]+event.unicode+\
+                          self.text[self.caret:]
+                self.caret+=1
                 return True
         return False
 
@@ -737,6 +781,16 @@ class Dialog:
     def close(self,result):
         self.result=result
         self.active=False
+
+    def show(self):
+        """Show the dialog again after it was closed.  A dialog's
+        active/result state is one-shot (set in the constructor and
+        cleared by close()); re-usable dialogs -- the music chooser is
+        opened from the menu any number of times -- must call this
+        before running the modal loop, or the loop would return
+        immediately."""
+        self.active=True
+        self.result=None
 
     def add_button(self,label,callback,padding=14,default=False):
         b=Button(label,callback,padding=padding,size=15,default=default)

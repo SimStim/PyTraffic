@@ -151,9 +151,21 @@ def test_solver(selector,offsets):
 
 def test_game():
     import pygame
+    import shutil
+    import tempfile
     from pytraffic import game as Game
     from pytraffic import theme_engine as ThemeEngine
     from pytraffic import widgets
+
+    # the test boots with the real user config (deliberate, see the
+    # M5+ notes) and the game saves on exit: back up the config files
+    # so the run leaves no test state behind -- e.g. the music path
+    # would otherwise be saved pointing into this source tree, and the
+    # user's next session would show it in the music dialog
+    backup_dir=tempfile.mkdtemp(prefix="pytraffic-smoke-config-")
+    for name in (Misc.default_configfile,Misc.backup_configfile):
+        if os.path.isfile(name):
+            shutil.copy2(name,backup_dir)
 
     game=Game.Game()
 
@@ -490,9 +502,14 @@ def test_game():
                              pos=mc.shuffle_button.rect.center,button=1))
     check("music dialog check buttons receive clicks",
           handled and mc.shuffle_button.get_active()!=before)
-    calls=[]
+    ok_calls=[]
+    load_calls=[]
     real_ok=mc._ok
-    mc._ok=lambda *a: (calls.append(1),real_ok(*a))
+    real_load=game.music_server.load
+    mc._ok=lambda *a: (ok_calls.append(1),real_ok(*a))
+# the real load() must be stubbed: it starts an async scan whose
+# empty-result warning would open a nested modal no test can answer
+    game.music_server.load=lambda paths: load_calls.append(list(paths))
     try:
         mc.chosen_location.set_text("x")
         mc.chosen_location.focused=True
@@ -500,8 +517,9 @@ def test_game():
                                            key=pygame.K_RETURN,mod=0))
     finally:
         mc._ok=real_ok
+        game.music_server.load=real_load
     check("enter in the music entry confirms exactly once",
-          len(calls)==1 and not mc.active)
+          len(ok_calls)==1 and load_calls==[["x"]] and not mc.active)
     browser=MusicChooser.MusicBrowserDialog()
     browser.select_filename(Misc.normalize_path(""))
     browser.layout(game.window.get_size())
@@ -513,6 +531,54 @@ def test_game():
                                                     key=pygame.K_RETURN,
                                                     mod=0))
     check("enter activates the default Select in the browser",handled)
+
+    # dialogs must be re-usable: the music chooser is opened from the
+    # menu any number of times and Browse opens the browser dialog
+    # repeatedly (in the M2 rewrite a closed dialog stayed closed, and
+    # only a restart recovered -- the reported "cannot be opened
+    # again" bug)
+    mc.show()
+    check("music chooser reopens",mc.active)
+    mc.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                       key=pygame.K_ESCAPE,mod=0))
+    check("music chooser closes again",not mc.active)
+    mc.result="stale"     # run() must reset it: proves re-entry
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN,
+                                         key=pygame.K_ESCAPE,mod=0))
+    mc.run()
+    check("music chooser reopens from run()",
+          mc.result is False and not mc.active)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN,
+                                         key=pygame.K_ESCAPE,mod=0))
+    mc._browse()
+    check("music browser closes via ESC",
+          not mc.browser.active and mc.browser.result is False)
+    mc.browser.result="stale"
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN,
+                                         key=pygame.K_ESCAPE,mod=0))
+    mc._browse()
+    check("music browser reopens from Browse",
+          mc.browser.result is False and not mc.browser.active)
+
+    # the path entry is a real caret editor (arrows, insertion at the
+    # caret, Backspace/Delete) -- it used to append at the end only,
+    # which read as "not editable"
+    e=mc.chosen_location
+    e.set_text("abc"); e.focused=True
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_LEFT,mod=0))
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_LEFT,mod=0))
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_x,
+                                      unicode="x",mod=0))
+    check("entry inserts at the caret",e.text=="axbc" and e.caret==2)
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                      key=pygame.K_BACKSPACE,mod=0))
+    check("entry backspace deletes before the caret",e.text=="abc")
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_DELETE,mod=0))
+    check("entry delete removes the caret character",e.text=="ac")
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_END,mod=0))
+    e.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_1,
+                                      unicode="1",mod=0))
+    check("entry typing continues at the caret",e.text=="ac1")
 
     # wrap_text must hard-break unbreakable words: the About dialog's
     # long URL used to be drawn 75 px outside the dialog box
@@ -661,6 +727,14 @@ def test_game():
     bag.load(all=True)
     check("config reloads (current_theme=%r)" % bag.get("current_theme"),
           bag.get("current_theme") in themes)
+
+    # restore the user config exactly as it was before the run
+    for name in (Misc.default_configfile,Misc.backup_configfile):
+        saved=os.path.join(backup_dir,os.path.basename(name))
+        if os.path.isfile(saved):
+            shutil.copy2(saved,name)
+        elif os.path.isfile(name):
+            os.unlink(name)
 
     pygame.quit()
 

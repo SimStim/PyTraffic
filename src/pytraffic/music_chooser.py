@@ -136,6 +136,8 @@ class MusicChooser(widgets.Dialog):
         self.browser=MusicBrowserDialog()
 
     def run(self):
+        self.show()      # the dialog is re-usable: reset the one-shot
+                         # active/result state closed by the last run
         self.chosen_location.set_text(
             os.path.abspath(self.music_server.get_music_path()))
         self.chosen_location.focused=True
@@ -150,6 +152,8 @@ class MusicChooser(widgets.Dialog):
 
     def _browse(self,*args):
         self.chosen_location.focused=False
+        self.browser.show()      # re-usable, like the chooser itself
+        self.browser.path=None
         self.browser.select_filename(self.chosen_location.get_text())
         result=widgets.run_modal(self.browser,self.game)
         if result and self.browser.path:

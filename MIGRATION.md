@@ -839,6 +839,48 @@ of it, and any remaining buttons further left in the order they were
 added (the music chooser reads "Default | Browse | Cancel | OK").
 
 
+### The music dialog: re-usable dialogs and a real text entry
+
+Three user-reported defects around Settings → Choose Music:
+
+**A closed dialog could never be shown again.**  `Dialog.close()` set
+`active=False`, and nothing ever set it back — `run_modal` loops on
+`widget.active`, so the music chooser returned instantly on every
+later open (needing a restart), and Browse worked exactly once (the
+browser is a second one-shot dialog).  `Dialog.show()` now resets the
+one-shot `active`/`result` state; `MusicChooser.run()` and `_browse()`
+call it (and `_browse()` clears the browser's stale `path`).
+
+**The path entry looked editable but was not.**  Typing and Backspace
+had begun working with the body-widget event fix, but the field had
+no caret at all: characters were appended at the end and Backspace
+removed the last one.  `Entry` is now a real caret editor —
+Left/Right/Home/End, the caret can be placed by clicking, text is
+inserted at the caret, Backspace deletes before it and Delete at it,
+and when a long path overflows the field the view follows the caret
+(blitted with a clip so nothing spills outside the field).
+
+**Two different music paths were displayed.**  Not a legacy mapping:
+"Default" resolves `config.db`'s `default_music_path=['music']`
+through the *running* installation (…/site-packages/pytraffic/music
+when installed), while the initial string showed the *persisted user
+setting* — which pointed into the source tree because local smoke-test
+runs boot the game with the real user config and the game saves its
+settings at exit.  The smoke test now backs the config files up before
+the game section and restores them afterwards, so test runs leave the
+user's configuration exactly as they left it.
+
+Regression coverage in `tests/smoke_test.py` (71 checks): the chooser
+reopens, closes and reopens through the real `run()` path (a stale
+`result` sentinel proves re-entry), the browser reopens from Browse,
+and the entry's caret behaviour is exercised key by key.  The
+entry-Enter check stubs `music_server.load`: a real load of the
+synthetic path would fire the asynchronous `no_files_loaded` warning
+as a modal stacked *on top of* the chooser — fine for a human (the
+modal stack handles it, as in GTK), but nothing an automated test can
+answer.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal
