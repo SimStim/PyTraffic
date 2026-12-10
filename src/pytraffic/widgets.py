@@ -591,7 +591,7 @@ class MenuBar(Widget):
         w=140
         for c in children:
             if c.kind!="separator":
-                row=self.font_obj.size(c.label)[0]+46+14*c.indent
+                row=self.font_obj.size(c.label)[0]+46
 # leave room for the keyboard-shortcut hint drawn on the right
                 name=accel_name(c.accel)
                 if name:
@@ -642,21 +642,20 @@ class MenuBar(Widget):
                 elif child.kind=="columnbreak":
                     pass
                 elif child.kind=="branch":
+# section headings sit slightly left of the item labels
                     text=self.font_obj.render(child.label,True,(100,100,100))
-                    surface.blit(text,text.get_rect(
-                        midleft=(x+6+14*child.indent,y+h//2)))
+                    surface.blit(text,text.get_rect(midleft=(x+6,y+h//2)))
                 else:
-# the label column: 10 px after the radio/checkbox glyph, uniform for
-# every row; plain items align with the labelled rows
+# one glyph column and one label column for the whole dropdown:
+# every radio/checkbox keeps the same 10 px gap to its label and the
+# columns align across all rows.  Per-depth indents would make the
+# glyph column ragged in the flattened Settings menu (radios and
+# checkboxes live at different depths there); the hierarchy is
+# conveyed by the grey section headings.
                     color=WIDGET_GRAY if not child.sensitive else WIDGET_BLACK
                     text=self.font_obj.render(child.label,True,color)
-                    surface.blit(text,text.get_rect(
-                        midleft=(x+26+14*child.indent,y+h//2)))
-# the glyph follows the row's indent, like the label: the gap between
-# the radio/checkbox and its label is then uniform for every row
-# (the glyph used to stay at the column edge while the label moved
-# with the indent, which read as inconsistent spacing)
-                    center=(x+10+14*child.indent,y+h//2)
+                    surface.blit(text,text.get_rect(midleft=(x+26,y+h//2)))
+                    center=(x+10,y+h//2)
                     if child.kind=="radio":
                         pygame.draw.circle(surface,color,center,6,1)
                         if child.active:

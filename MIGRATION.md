@@ -896,16 +896,21 @@ the icon at any scale); the body-text inset follows the icon via
 `_text_inset()` (also used by the dialog's content-driven width), so
 text still clears the wider icon.
 
-**Menu glyph/label spacing was inconsistent.**  In the dropdown, the
-label followed the row's indent (`x+20+14*indent`) while the
-radio/checkbox glyph stayed at the column edge (`x+10`) — a depth-2
-radio row showed a 32 px glyph-to-label gap against 18 px for a
-depth-1 check row.  The glyph now follows the indent, and every label
-sits a uniform 10 px after its glyph (plain items such as "Choose
-Music" align to the same label column; `_column_width` follows).
-A pixel-measuring smoke check renders the open Settings menu and
-asserts the glyph-to-label distance is identical for a depth-1 check
-row and a depth-2 radio row.
+**Menu glyph/label spacing was inconsistent — and so was the indent.**
+In the dropdown, the label followed the row's indent
+(`x+20+14*indent`) while the radio/checkbox glyph stayed at the column
+edge (`x+10`) — a depth-2 radio row showed a 32 px glyph-to-label gap
+against 18 px for a depth-1 check row.  Indenting the glyph along with
+the label evened the gaps but left a ragged glyph column, because
+radios and checkboxes live at *different depths* in the flattened
+Settings menu.  The final layout uses **fixed columns per dropdown**:
+one glyph column (`x+10`), one label column (`x+26`, a uniform 10 px
+gap), section headings slightly outdented (`x+6`); the depth hierarchy
+is conveyed by the grey headings (and would be by real submenus in the
+2005 original, which the flattening replaced).  `_column_width` follows
+the label column.  A pixel-measuring smoke check renders the open
+Settings menu and asserts that the glyph columns align across a
+depth-1 check row and a depth-2 radio row and that the gap is uniform.
 
 **Menus stay open after activating radio/check items.**  GTK closes a
 menu on activation; for this game's toggling menus the review asked

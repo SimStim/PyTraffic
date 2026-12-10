@@ -359,7 +359,9 @@ def test_game():
     # every row, whatever the row's indent (the glyph used to stay at
     # the column edge while the label followed the indent, so deeper
     # rows showed a much wider gap)
-    def glyph_label_delta(label):
+    def glyph_label_metrics(label):
+        """(glyph left edge, glyph-to-label gap) of a menu row,
+        measured from the rendered Settings dropdown."""
         game.menubar.open_item=game.menubar.get_item('/Settings')
         game.dirty=1; game.redraw()
         mrect=game.menubar.menu_rect()
@@ -385,13 +387,16 @@ def test_game():
                             text_left=px
                             break
                     if glyph_left is not None and text_left is not None:
-                        result=text_left-glyph_left
+                        result=(glyph_left,text_left-glyph_left)
                 y+=h
             x+=colw+8
         game.menubar.open_item=None
         return result
-    d_check=glyph_label_delta("Warnings")   # check box, indent 1
-    d_radio=glyph_label_delta("Blocks")     # radio button, indent 2
+    g_check,d_check=glyph_label_metrics("Warnings")   # check box
+    g_radio,d_radio=glyph_label_metrics("Blocks")     # radio button
+    check("menu glyph columns align across rows",
+          g_check is not None and g_check==g_radio,
+          "(%s vs %s)" % (g_check,g_radio))
     check("radio/check glyph spacing is uniform",
           d_check is not None and d_radio is not None and
           abs(d_check-d_radio)<=1,
