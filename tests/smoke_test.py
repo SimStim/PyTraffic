@@ -763,6 +763,35 @@ def test_game():
         check("the record keeps the best solve (%d)" %
               gs.solvedinnrofmoves,
               gs.solvedinnrofmoves==gs.nrofmovestaken())
+        # a hint used in an abandoned attempt must not stick to a
+        # replay: "First" starts a fresh attempt (the 2005 original
+        # kept the counter, so the "try to do it all by yourself"
+        # message never cleared after a reset -- reported after the
+        # 2.5.4-3+epsilon release)
+        gs.hint=1
+        game.arena.restart()
+        check("restart clears the hint counter",gs.hint==0)
+        for _ in range(1000):
+            if gs.redcarout():
+                break
+            i,r,c=gs.findbestmove()
+            game.arena.domove(i,r,c)
+            game.arena.carlist[i].move(r,c)
+        game.doredcarout()
+        check("a clean replay after a restart is congratulated",
+              shown and "by yourself" not in shown[-1],
+              "(%r)" % shown[-1][:60])
+        gs.hint=1
+        for _ in range(1000):
+            if gs.redcarout():
+                break
+            i,r,c=gs.findbestmove()
+            game.arena.domove(i,r,c)
+            game.arena.carlist[i].move(r,c)
+        game.doredcarout()
+        check("a hinted solve still suggests doing it by yourself",
+              shown and "by yourself" in shown[-1],
+              "(%r)" % shown[-1][:60])
     finally:
         gs.type=type_before
         CondMessageBox.showinfo=real_showinfo

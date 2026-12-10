@@ -940,6 +940,31 @@ in-game readme.htm; future agent-assisted commits carry a
 this convention applies to all updates after the 2026 modernization.
 
 
+### Post-release: the hint counter survived "First"
+
+First bug report after the 2.5.4-3+epsilon release: use a hint, solve,
+press "First" (restart) and solve again — the game still said
+"now next time try to do it all by yourself", although the replay was
+solved without hints.  Verified as an **original 2005 bug faithfully
+ported**: `GameState.restart()` reset only the move history and the
+board, the hint counter was zeroed solely in `new()`, and the message
+selection in `doredcarout()` is identical in the 2005 source.
+
+`GameState.restart()` now clears the hint counter — a restart starts a
+fresh attempt, so a clean replay earns the clean-solve message (and
+the status bar returns to green instead of hint-orange).  The
+`dontinsert` marker deliberately survives the restart: the
+confirmation dialog promises that a hinted level "can no longer be
+recorded as solved", and replaying a solution the hint has shown must
+not earn that credit.
+
+Regression coverage in `tests/smoke_test.py`: inside the patched
+re-solve block, hint → restart (counter cleared) → clean optimal
+replay is congratulated with the "shortest possible solution" message,
+and a genuinely hinted solve still receives the "try to do it all by
+yourself" message.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

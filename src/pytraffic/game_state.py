@@ -134,6 +134,13 @@ class GameState:
             self.endboard=copy.deepcopy(self.board)
         self.history.beginningofhistory()
         self.board.update(self.originalboard)
+# "First" starts a fresh attempt at the level: hints used in the
+# abandoned attempt no longer count, so a clean replay earns the
+# clean-solve message.  The 2005 original kept the counter here, which
+# made the "try to do it all by yourself" message stick after a reset.
+# dontinsert deliberately stays: a hint has shown part of the
+# solution, so replaying it still does not record the level as solved.
+        self.hint=0
 
     def gotoend(self):
         self.history.gotoendofhistory()
