@@ -965,6 +965,30 @@ and a genuinely hinted solve still receives the "try to do it all by
 yourself" message.
 
 
+### Post-release: hints used after a win were not counted
+
+Second post-release report: on a level needing a single move, using a
+hint produced "you found the shortest possible solution" — although
+the solve was driven by that hint.  Root cause: `hint()` incremented
+the hint counter only `if not(self.gamestate.youvewon)`, and
+`youvewon` **survives a restart** — so the sequence win → "First" →
+hint → replay skipped the increment entirely and the message logic
+then read a clean-looking counter.  The 2005 `hint()` has the
+identical guard: another faithfully ported defect.
+
+`hint()` now counts the hint whenever it is confirmed, regardless of
+the win state; the "can no longer be recorded as solved"
+confirmation stays skipped after a win (the level's record state is
+already settled at that point, so the warning would be moot), and
+`dontinsert` is likewise left alone there — the first solve already
+determined whether the level was recorded.
+
+Regression coverage in `tests/smoke_test.py`: after a solved level,
+restart → hint (the counter increments; no confirmation dialog since
+the level is already won) → optimal replay ends with the "try to do
+it all by yourself" message instead of "shortest possible solution".
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

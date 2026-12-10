@@ -651,7 +651,11 @@ PyTraffic reported: """+ShowHTML.last_error(),
         if confirmation:
             if not(self.gamestate.youvewon):
                 self.gamestate.dontinsert=1
-                self.gamestate.hint=self.gamestate.hint+1
+# count the hint even when the level is already won: youvewon survives
+# a restart, and the old code skipped the increment -- so a replay
+# driven by hints was congratulated with "you found the shortest
+# possible solution"
+            self.gamestate.hint=self.gamestate.hint+1
             index,row,col=self.gamestate.findbestmove()
             self.arena.domove(index,row,col)
             self.arena.carlist[index].move(row,col)

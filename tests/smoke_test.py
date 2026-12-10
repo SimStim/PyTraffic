@@ -792,6 +792,27 @@ def test_game():
         check("a hinted solve still suggests doing it by yourself",
               shown and "by yourself" in shown[-1],
               "(%r)" % shown[-1][:60])
+        # a hint used AFTER a win (win -> First -> hint -> replay) must
+        # count too: youvewon survives the restart, and the 2005 code
+        # skipped the increment in that state, so a hinted replay was
+        # congratulated with "shortest possible solution" (reported
+        # post-release)
+        game.arena.restart()
+        check("restart after a win re-enables the board",
+              not gs.redcarout())
+        game.hint()      # no confirmation dialog: the level is already won
+        check("a hint after a win increments the counter",gs.hint==1)
+        for _ in range(1000):
+            if gs.redcarout():
+                break
+            i,r,c=gs.findbestmove()
+            game.arena.domove(i,r,c)
+            game.arena.carlist[i].move(r,c)
+        game.doredcarout()
+        check("a hinted replay after a win is not called 'shortest'",
+              shown and "shortest" not in shown[-1]
+              and "by yourself" in shown[-1],
+              "(%r)" % shown[-1][:60])
     finally:
         gs.type=type_before
         CondMessageBox.showinfo=real_showinfo
