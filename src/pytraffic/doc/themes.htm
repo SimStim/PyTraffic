@@ -7,16 +7,22 @@
 Let us first describe a simple 2D-theme without sound.
 <ul>
 <li>
-The background images are installed in
+The themes live inside the pytraffic package itself. The background
+images are installed in
 <center>
-&lt;install_directory&gt;/themes/&lt;theme_name&gt;/background.
-</center>  They
-must be png images. A theme may contain multiple backgrounds. These will be selected randomly at runtime (this feature has not been tested exhaustively however).
+&lt;package_directory&gt;/themes/&lt;theme_name&gt;/background.
+</center>
+You can locate &lt;package_directory&gt; with the command
+<pre>python -c "import pytraffic,os; print(os.path.dirname(pytraffic.__file__))"</pre>
+The themes found there are offered in the "Settings" menu. Backgrounds
+must be png images. A theme may contain multiple backgrounds; on a
+fresh installation one of them is selected at random, and the choice
+is remembered in the configuration file of the user.
 </li>
 <li> 
 The cars are png images with a transparent background. They are installed in  
 <center>
-&lt;install_directory&gt;/themes/&lt;theme_name&gt;/cars.  </center>
+&lt;package_directory&gt;/themes/&lt;theme_name&gt;/cars.  </center>
 
 The syntax
 for the filenames of the non-red cars is 
@@ -35,6 +41,10 @@ with the following interpretation:
 <li> The syntax for the filename of the red car is
 "carNred.png".
 </li>
+<li> If the image for a particular car is missing then the image of
+car 0 ("carHCN0.png", or the corresponding truck/vertical variant) is
+used as a place holder.
+</li>
 <li> The background image should be big enough to contain a (virtual) 6x6 grid with
 origin (10,10) (from the top left corner) and squares which are 50 pixels wide. During
 play the top left corners of the car images will be snapped to the vertices in this
@@ -44,11 +54,11 @@ of the virtual grid.
 <li>
 The png
 format 
- supports partial transparency. Unfortunately this information is lost when
-converting to pixmaps for storage in the X server. Therefore it is best to anti-alias the images
-against a suitably colored solid background. If you don't do
-this your images may look ugly or blocky. Note: it would be possible to use 
-client side images. However this would make PyTraffic rather slow when playing over a network.
+ supports partial transparency and PyTraffic honours it: images are
+used with their alpha channel, so you can draw anti-aliased car
+shapes on a transparent background. (The 2005 version ran under gtk
+and lost this information when converting to X server pixmaps; with
+pygame it is preserved.)
 </li>
 </ul>
 PyTraffic 2.5 introduces sligthly more elaborate 3D-themes.
@@ -58,7 +68,7 @@ PyTraffic 2.5 introduces sligthly more elaborate 3D-themes.
 </li>
 <li> The coordinate transform is in the file 
 <center>
-&lt;install_directory&gt;/themes/&lt;theme_name&gt;/transform
+&lt;package_directory&gt;/themes/&lt;theme_name&gt;/transform
 </center>
 It has the format
 <pre>
@@ -97,7 +107,7 @@ Finally let us discuss the sound support of themes.
 <ul>
 <li> The sounds are .ogg files which are installed in 
 <center>
-&lt;install_directory&gt;/themes/&lt;theme_name&gt;/sound
+&lt;package_directory&gt;/themes/&lt;theme_name&gt;/sound
 </center>
 If this directory is not there then your theme does not have sound.
 </li>

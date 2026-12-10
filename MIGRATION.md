@@ -716,6 +716,27 @@ ship with the package, and a stub browser records its argv —
 sound.htm.
 
 
+### The shipped HTML docs resynced
+
+Once the browser opened them again, the in-game documents
+(Help → Show readme, "What is this about?", `doc/*.htm`) turned out
+to still describe the 2005 program.  They were rewritten against the
+current code: installation via pip/pipx with Python 3.12+ and
+pygame-ce (replacing the installer/RPM/distutils story and the
+pygtk/SWIG/SDL_mixer dependency list), a new "Running PyTraffic"
+section (menus, window behaviour, keyboard shortcuts, status bar, the
+hint-scoring rule, music), the XDG configuration location including
+the `ui_font_scale` line and the legacy import, the pure-Python hint
+solver with its measured timings, the SDL2 sound-driver list
+(Default/PulseAudio/Alsa/OSS — Arsd/Esd removed, the 2005 dmix case
+study condensed into a history note), the theme directory inside the
+package with a locator command, pygame's per-pixel alpha support (the
+gtk/X-pixmap caveat is gone), the persisted random background choice
+and the placeholder-car fallback, and the unchanged level-file
+format.  All statements were checked against the code (menu layout,
+sound_data.py, theme_engine.py, misc.py geometry, hint.py timings).
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal
