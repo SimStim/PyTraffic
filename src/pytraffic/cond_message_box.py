@@ -42,8 +42,10 @@ class MessageBox(widgets.Dialog):
         self.max_width=440
         self._lines=None
         self._lines_width=None
-        for label in buttons:
-            self.add_button(label,self._on_button)
+        for index,label in enumerate(buttons):
+# the first button is the affirmative response (OK/Yes), as with the
+# gtk message dialogs, and is the default (Enter activates it)
+            self.add_button(label,self._on_button,default=index==0)
 # size the box to the message, as the gtk message dialog auto-sized:
 # wide enough for the longest explicit line and the button row, up to
 # max_width (anything wider wraps; unbreakable words hard-break)

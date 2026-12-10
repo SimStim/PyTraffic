@@ -143,7 +143,7 @@ class Widget:
 
 
 class Button(Widget):
-    def __init__(self,label,callback,padding=10,size=14):
+    def __init__(self,label,callback,padding=10,size=14,default=False):
         Widget.__init__(self)
         self.label=label
         self.callback=callback
@@ -153,12 +153,18 @@ class Button(Widget):
 # a font-metric height, not per-label glyph height: buttons in one row
 # keep equal heights whatever the label contains
         self.rect.h=self.font_obj.get_linesize()+8
+        self.default=default   # activated by Enter in the dialog
         self.pressed=False
 
     def draw(self,surface):
         if not self.visible:
             return
         render_button_face(surface,self.rect,pressed=self.pressed)
+        if self.default and self.sensitive:
+# the classic gtk default-button ring: a dark line just inside the
+# bevel
+            pygame.draw.rect(surface,WIDGET_BLACK,
+                             self.rect.inflate(-6,-6),1)
         color=WIDGET_GRAY if not self.sensitive else WIDGET_BLACK
         text=self.font_obj.render(self.label,True,color)
         surface.blit(text,text.get_rect(center=self.rect.center))
@@ -724,16 +730,28 @@ class Dialog:
         self.font_obj=font(15)
         self.small_font=font(14)
         self.buttons=[]
+        self.children=[]        # body widgets that take events
+        self.default_button=None
         self.rect=pygame.Rect(0,0,300,200)
 
     def close(self,result):
         self.result=result
         self.active=False
 
-    def add_button(self,label,callback,padding=14):
-        b=Button(label,callback,padding=padding,size=15)
+    def add_button(self,label,callback,padding=14,default=False):
+        b=Button(label,callback,padding=padding,size=15,default=default)
         self.buttons.append(b)
+        if default:
+            self.default_button=b
         return b
+
+    def add_child(self,widget):
+        """Register a body widget (entry, check button, list box) so
+        that it receives events while the dialog is up.  The body
+        widgets draw themselves in draw_content(); without this they
+        would be visible but dead to input."""
+        self.children.append(widget)
+        return widget
 
     def title_height(self):
         """Height of the title strip.  draw() and every draw_content()
@@ -797,6 +815,20 @@ class Dialog:
         if event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE:
             self.close(False)
             return True
+# body widgets first: a focused entry consumes Enter (it confirms via
+# its own on_activate), the list box consumes the navigation keys
+        for child in self.children:
+            if child.handle_event(event):
+                return True
+        if event.type==pygame.KEYDOWN and \
+           event.key in (pygame.K_RETURN,pygame.K_KP_ENTER):
+# Enter activates the default button, as the gtk dialogs did (the
+# glade files declare has_default on the affirmative button)
+            default=self.default_button
+            if default is not None and default.sensitive and \
+               default.visible:
+                default.callback(default)
+                return True
         for b in self.buttons:
             if b.handle_event(event):
                 return True

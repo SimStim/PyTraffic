@@ -791,6 +791,35 @@ untestable here), and Enter-to-default-button in the modal dialogs
 per dialog invites surprises).
 
 
+### Default buttons and dialog body input
+
+Review follow-up: Enter now activates a dialog's default button,
+marked with the classic gtk inner ring.  The defaults mirror the
+shipped glade files' `has_default` declarations — the first
+(affirmative) button in the message boxes (OK / Yes), Close in the
+About dialog, OK in the music chooser (MusicDialog.glade) and Select
+in the music browser (MusicBrowser.glade's declared default was
+"Open", a button the simplified browser dropped; its navigate role is
+covered by click-to-activate in the list).
+
+On the way a real M2 regression surfaced: `Dialog.handle_event` only
+ever fed ESC and the buttons, so the music dialog's path entry and
+its three check boxes and the browser's list box were visible but
+dead to input since the rewrite — typing, checkbox toggling and list
+navigation did nothing, although the entry's `on_activate` wiring
+shows input was intended.  Dialogs now keep body widgets in
+`children` (`Dialog.add_child`); `handle_event` feeds them *before*
+the buttons, so a focused entry consumes Enter and confirms through
+its own `on_activate` without also triggering the default button (the
+double-activation case is asserted in the smoke test).
+
+Regression coverage in `tests/smoke_test.py`: Enter activates the
+affirmative button in a Yes/No message box and closes the About
+dialog; ESC still cancels; the music dialog's check boxes toggle on
+click and Enter in the focused entry confirms exactly once; the
+browser's list receives clicks and Enter activates Select.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

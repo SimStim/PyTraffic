@@ -36,10 +36,11 @@ class MusicBrowserDialog(widgets.Dialog):
     def __init__(self):
         widgets.Dialog.__init__(self,"Select a music file or directory")
         self.listbox=widgets.ListBox(self._activate)
+        self.add_child(self.listbox)
         self.listbox.rect.w=380
         self.listbox.rect.h=260
         self.add_button("Cancel",self._cancel)
-        self.add_button("Select",self._select)
+        self.add_button("Select",self._select,default=True)
         self.path=None
 # the dialog must be at least as wide as its list plus the side margins
         self.rect.w=self.listbox.rect.w+28
@@ -119,8 +120,14 @@ class MusicChooser(widgets.Dialog):
         self.shuffle_button=widgets.CheckButton("Shuffle")
         self.recursive_button=widgets.CheckButton("Recursive")
         self.use_extensions_button=widgets.CheckButton(" Cache extensions")
+# the body widgets must be registered to receive events (the glade
+# default button is the OK stock button)
+        self.add_child(self.chosen_location)
+        self.add_child(self.shuffle_button)
+        self.add_child(self.recursive_button)
+        self.add_child(self.use_extensions_button)
         self.add_button("Cancel",self._cancel)
-        self.add_button("OK",self._ok)
+        self.add_button("OK",self._ok,default=True)
         self.add_button("Default",self._default)
         self.add_button("Browse",self._browse)
 # wide enough for the hint line (its text sits 14 px from each side)

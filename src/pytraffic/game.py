@@ -81,7 +81,7 @@ class AboutDialog(widgets.Dialog):
             self.logo=pygame.image.load(logo)
         except (pygame.error,OSError):
             self.logo=None
-        self.add_button("Close",self._close)
+        self.add_button("Close",self._close,default=True)
 # wide enough that the longest line (typically the website URL) fits
 # on one body line with the 40 px side margins; capped so the box
 # never dominates a small window -- layout() clamps to the screen and

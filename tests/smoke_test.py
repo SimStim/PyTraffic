@@ -453,6 +453,67 @@ def test_game():
               all(r.width<=box.w-88 for r in lines) and
               all(r.left>=box.left and r.right<=box.right for r in blits))
 
+    # Enter activates the default button, as the gtk dialogs did
+    # (mirroring the has_default declarations in the glade files)
+    mbox=CondMessageBox.MessageBox("Abandon the current level?",
+                                   kind=CondMessageBox.QUESTION,
+                                   buttons=("Yes","No"))
+    mbox.layout(game.window.get_size())
+    handled=mbox.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                               key=pygame.K_RETURN,mod=0))
+    check("enter activates the affirmative button in a message box",
+          handled and mbox.result==0 and not mbox.active)
+    mbox=CondMessageBox.MessageBox("Just information",buttons=("OK",))
+    mbox.layout(game.window.get_size())
+    mbox.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                         key=pygame.K_ESCAPE,mod=0))
+    check("escape still cancels a message box",
+          mbox.result is False and not mbox.active)
+    about_d=Game.AboutDialog(getattr(game,"about_data",{}),
+                             getattr(game,"about_version",""),
+                             Misc.normalize_path("libglade/carNred64x64.png"))
+    about_d.layout(game.window.get_size())
+    handled=about_d.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                                    key=pygame.K_RETURN,
+                                                    mod=0))
+    check("enter closes the about dialog",
+          handled and about_d.result is True and not about_d.active)
+
+    # the dialog body widgets receive events: in the M2 rewrite the
+    # music dialog's entry/check boxes and the browser's list box
+    # never got any (Dialog.handle_event only fed the buttons)
+    mc=game.music_chooser
+    mc.shuffle_button.set_active(False)
+    dialog_blits(mc)              # positions the body widgets
+    before=mc.shuffle_button.get_active()
+    handled=mc.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN,
+                             pos=mc.shuffle_button.rect.center,button=1))
+    check("music dialog check buttons receive clicks",
+          handled and mc.shuffle_button.get_active()!=before)
+    calls=[]
+    real_ok=mc._ok
+    mc._ok=lambda *a: (calls.append(1),real_ok(*a))
+    try:
+        mc.chosen_location.set_text("x")
+        mc.chosen_location.focused=True
+        mc.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                           key=pygame.K_RETURN,mod=0))
+    finally:
+        mc._ok=real_ok
+    check("enter in the music entry confirms exactly once",
+          len(calls)==1 and not mc.active)
+    browser=MusicChooser.MusicBrowserDialog()
+    browser.select_filename(Misc.normalize_path(""))
+    browser.layout(game.window.get_size())
+    handled=browser.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN,
+                             pos=(browser.listbox.rect.centerx,
+                                  browser.listbox.rect.y+4),button=1))
+    check("music browser list receives clicks",handled)
+    handled=browser.handle_event(pygame.event.Event(pygame.KEYDOWN,
+                                                    key=pygame.K_RETURN,
+                                                    mod=0))
+    check("enter activates the default Select in the browser",handled)
+
     # wrap_text must hard-break unbreakable words: the About dialog's
     # long URL used to be drawn 75 px outside the dialog box
     url="http://alpha.uhasselt.be/Research/Algebra/Members/pytraffic/"
