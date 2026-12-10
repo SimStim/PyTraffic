@@ -90,7 +90,7 @@ class SmartLabel:
         return self._text_surface.get_width()+2*PADX
 
     def min_height(self):
-        return self.font_obj.get_height()+2*PADY
+        return self.font_obj.get_linesize()+2*PADY
 
     def draw(self,surface,rect,border=False):
         pygame.draw.rect(surface,self.bg or self.default_bg,rect)

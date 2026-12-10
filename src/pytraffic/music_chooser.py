@@ -96,11 +96,10 @@ class MusicBrowserDialog(widgets.Dialog):
                 self.close(True)
 
     def content_height(self,width):
-        return self.listbox.rect.h+10
+        return self.listbox.rect.h+8+6     # 8 px top pad, 6 px bottom
 
     def draw_content(self,surface,box):
-        title_h=self.font_obj.get_height()+8
-        self.listbox.rect.topleft=(box.x+14,box.y+title_h+8)
+        self.listbox.rect.topleft=(box.x+14,box.y+self.title_height()+8)
         self.listbox.draw(surface)
 
 
@@ -175,17 +174,23 @@ class MusicChooser(widgets.Dialog):
         self.close(True)
 
     def content_height(self,width):
-        return (self.chosen_location.rect.h+
-                3*(self.shuffle_button.rect.h+6)+52)
+        # mirrors draw_content(): hint line, entry, the three check
+        # buttons (the last without its trailing gap), plus the 6 px
+        # bottom pad; layout() adds the button band below
+        buttons=(self.shuffle_button,self.recursive_button,
+                 self.use_extensions_button)
+        drawn=(10+self.small_font.get_linesize()+6+
+               self.chosen_location.rect.h+8+
+               sum(b.rect.h+6 for b in buttons)-6)
+        return drawn+6
 
     def draw_content(self,surface,box):
-        title_h=self.font_obj.get_height()+8
-        y=box.y+title_h+10
+        y=box.y+self.title_height()+10
         hint=self.small_font.render(
             "Select either a single file or a single directory.",
             True,(90,90,90))
-        surface.blit(hint,(box.x+14,y))
-        y+=hint.get_height()+6
+        surface.blit(hint,hint.get_rect(topleft=(box.x+14,y)))
+        y+=self.small_font.get_linesize()+6
         self.chosen_location.rect.topleft=(box.x+14,y)
         self.chosen_location.draw(surface)
         y+=self.chosen_location.rect.h+8

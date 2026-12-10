@@ -79,7 +79,7 @@ class AboutDialog(widgets.Dialog):
         self.version_string=version_string
         try:
             self.logo=pygame.image.load(logo)
-        except pygame.error:
+        except (pygame.error,OSError):
             self.logo=None
         self.add_button("Close",self._close)
         self.rect.w=520
@@ -87,32 +87,44 @@ class AboutDialog(widgets.Dialog):
     def _close(self,button):
         self.close(True)
 
-    def content_height(self,width):
-        height=90
+    def _about_lines(self,width):
+        """The wrapped body lines, shared by content_height() and
+        draw_content() so the dialog is sized to exactly what it
+        draws."""
+        lines=[]
         for key in ("copyright","comments","website","authors"):
-            text=self.data.get(key,"")
-            for line in widgets.wrap_text(text,self.small_font,width-40):
-                height+=self.small_font.get_height()
-        return height+40
+            lines+=widgets.wrap_text(self.data.get(key,""),
+                                     self.small_font,width)
+        return lines
+
+    def content_height(self,width):
+# mirrors draw_content() exactly (same wrap width, same pitches),
+# measured from below the title strip -- layout() adds that strip and
+# the button band itself; the +6 bottom pad plus layout()'s 12 px
+# separator keep the body clear of the buttons
+        height=2
+        if self.logo is not None:
+            height+=self.logo.get_height()+8
+        height+=self.font_obj.get_linesize()+10      # version line
+        height+=len(self._about_lines(width-40))*\
+                self.small_font.get_linesize()
+        return height+6
 
     def draw_content(self,surface,box):
-        small=widgets.font(13)
-        y=box.y+self.font_obj.get_height()+10
+        y=box.y+self.title_height()+2
         cx=box.centerx
         if self.logo is not None:
-            surface.blit(self.logo,(cx-self.logo.get_width()//2,y))
+            surface.blit(self.logo,
+                         self.logo.get_rect(midtop=(cx,y)))
             y+=self.logo.get_height()+8
         title=self.font_obj.render("PyTraffic "+self.version_string,
                                    True,widgets.WIDGET_BLACK)
-        surface.blit(title,title.get_rect(center=(cx,y+title.get_height()//2)))
-        y+=title.get_height()+10
-        for key in ("copyright","comments","website","authors"):
-            text=self.data.get(key,"")
-            for line in widgets.wrap_text(text,self.small_font,box.w-40):
-                surface.blit(self.small_font.render(line,True,
-                                                    widgets.WIDGET_BLACK),
-                             (box.centerx-self.small_font.size(line)[0]//2,y))
-                y+=self.small_font.get_height()
+        surface.blit(title,title.get_rect(midtop=(cx,y)))
+        y+=self.font_obj.get_linesize()+10
+        for line in self._about_lines(box.w-40):
+            text=self.small_font.render(line,True,widgets.WIDGET_BLACK)
+            surface.blit(text,text.get_rect(midtop=(cx,y)))
+            y+=self.small_font.get_linesize()
 
 
 class Game:

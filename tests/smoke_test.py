@@ -351,6 +351,91 @@ def test_game():
     check("statistics closes via ESC",
           not game.statisticsdialog.visible)
 
+    # dialog text layout (the play-testing backlog item): text must be
+    # positioned with rendered-rect anchors and stack by get_linesize,
+    # so nothing a dialog draws may reach into its button row, centred
+    # lines must sit exactly on the dialog axis, and left-aligned
+    # lines must clear the status icon
+    import pytraffic.cond_message_box as CondMessageBox
+    class SpySurface(pygame.Surface):
+        def __init__(self,size):
+            pygame.Surface.__init__(self,size)
+            self.blits=[]
+        def blit(self,src,dst,area=None,special_flags=0):
+            r=pygame.Surface.blit(self,src,dst,area,special_flags)
+            self.blits.append(r)
+            return r
+
+    def dialog_blits(dialog):
+        dialog.layout(game.window.get_size())
+        spy=SpySurface(game.window.get_size())
+        dialog.draw(spy)
+        box=dialog.rect
+        button_top=min(b.rect.top for b in dialog.buttons)
+        title_bottom=box.y+dialog.title_height()
+        blits=[r for r in spy.blits
+               if r.top>=title_bottom and r.top<button_top]
+        return box,button_top,blits
+
+    about=Game.AboutDialog(getattr(game,"about_data",{}),
+                           getattr(game,"about_version",""),
+                           Misc.normalize_path("libglade/carNred64x64.png"))
+    box,button_top,blits=dialog_blits(about)
+    check("about dialog renders body text",len(blits)>=3)
+    check("about text stays above the button row",
+          max(r.bottom for r in blits)<=button_top)
+    check("about text is centred on the dialog axis",
+          all(r.centerx==box.centerx for r in blits if r.width>0))
+    # the body lines are drawn last (the button labels start at or
+    # below button_top and are filtered out); empty wrapped lines
+    # render as zero-size surfaces but still advance the stack by
+    # get_linesize, so pitch is checked in draw order
+    body=about._about_lines(about.rect.w-40)
+    line_h=about.small_font.get_linesize()
+    rows=blits[-len(body):]
+    check("about body matches the wrapped line count (%d lines)"
+          % len(body),
+          len(rows)==len(body) and
+          all(r.width==0 or r.height==line_h for r in rows))
+    check("about lines stack by get_linesize",
+          len(rows)>=2 and
+          all(b.top-a.top==line_h for a,b in zip(rows,rows[1:])))
+
+    for message in ("Congratulations...you found the shortest possible "
+                    "solution to this level!",
+                    "You have selected no playable music.\n"
+                    "Reverting to previous selection.\n\nNote: wav, ogg "
+                    "and mod are usually supported. Because of license "
+                    "issues it is often not possible to play mp3 files."):
+        mbox=CondMessageBox.MessageBox(message,buttons=("OK","Cancel"))
+        box,button_top,blits=dialog_blits(mbox)
+        icons=[r for r in blits if r.width==32 and r.height==32]
+        lines=[r for r in blits
+               if r.height==mbox.font_obj.get_linesize() and r.width>0]
+        check("message box text stays above the button row (%d lines)"
+              % len(lines),
+              len(lines)>=1 and len(icons)==1 and
+              max(r.bottom for r in blits)<=button_top)
+        check("message box lines left-align clear of the icon",
+              len({r.left for r in lines})==1 and
+              not any(icons[0].colliderect(r) for r in lines))
+
+    game.music_chooser.chosen_location.set_text("/tmp")
+    box,button_top,blits=dialog_blits(game.music_chooser)
+    check("music chooser content stays above the button row",
+          bool(blits) and max(r.bottom for r in blits)<=button_top)
+
+    game.statisticsdialog.visible=1
+    game.statisticsdialog.layout(game.window.get_size())
+    spy=SpySurface(game.window.get_size())
+    game.statisticsdialog.draw(spy)
+    cb=game.statisticsdialog.close_button.rect
+    rows=[r for r in spy.blits if r.top>=game.statisticsdialog.rect.y
+          and r.top<cb.top and r.width<game.statisticsdialog.rect.w]
+    check("statistics rows stay above the Close button",
+          bool(rows) and max(r.bottom for r in rows)<=cb.top)
+    game.statisticsdialog.visible=0
+
     # re-solving a level shows the congratulations again: first solve
     # (wasted moves -> non-optimal), then restart and play the
     # optimum.  The 2005 original suppressed the messages on a

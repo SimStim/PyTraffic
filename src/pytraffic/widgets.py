@@ -49,6 +49,12 @@ font_scale=2.0
 
 _fonts={}
 
+# Text is positioned with rendered-rect anchors (get_rect(midleft=...,
+# midtop=..., center=...)) and lines stack by get_linesize(): pygame 2
+# renders each string into a surface of its own bounding box, which is
+# get_linesize() tall but differs from get_height()/size()[1] -- manual
+# arithmetic on those makes text sit low and lines overlap.
+
 def font(size=14,bold=False):
     key=(size,bold)
     f=_fonts.get(key)
@@ -123,7 +129,9 @@ class Button(Widget):
         self.font_obj=font(size)
         w,h=self.font_obj.size(label)
         self.rect.w=w+2*padding
-        self.rect.h=h+8
+# a font-metric height, not per-label glyph height: buttons in one row
+# keep equal heights whatever the label contains
+        self.rect.h=self.font_obj.get_linesize()+8
         self.pressed=False
 
     def draw(self,surface):
@@ -162,7 +170,7 @@ class CheckButton(Widget):
         self.checked=checked
         w,h=self.font_obj.size(label)
         self.rect.w=w+36
-        self.rect.h=h+6
+        self.rect.h=self.font_obj.get_linesize()+6
 
     def get_active(self):
         return self.checked
@@ -174,7 +182,7 @@ class CheckButton(Widget):
         if not self.visible:
             return
         color=WIDGET_GRAY if not self.sensitive else WIDGET_BLACK
-        box=pygame.Rect(self.rect.x+4,self.rect.y+(self.rect.h-16)//2,14,14)
+        box=pygame.Rect(self.rect.x+4,self.rect.centery-7,14,14)
         surface.fill((255,255,255),box)
         pygame.draw.rect(surface,WIDGET_DARK,box,1)
         if self.checked:
@@ -183,8 +191,8 @@ class CheckButton(Widget):
             pygame.draw.line(surface,WIDGET_BLACK,
                              (box.x+6,box.y+11),(box.x+12,box.y+3),2)
         text=self.font_obj.render(self.label,True,color)
-        surface.blit(text,(self.rect.x+26,
-                           self.rect.y+(self.rect.h-text.get_height())//2))
+        surface.blit(text,text.get_rect(midleft=(self.rect.x+26,
+                                                 self.rect.centery)))
 
     def handle_event(self,event):
         if not (self.visible and self.sensitive):
@@ -206,7 +214,7 @@ class Entry(Widget):
         self.on_activate=on_activate
         self.focused=False
         self.rect.w=width
-        self.rect.h=self.font_obj.get_height()+8
+        self.rect.h=self.font_obj.get_linesize()+8
 
     def get_text(self):
         return self.text
@@ -224,11 +232,12 @@ class Entry(Widget):
         while shown and self.font_obj.size(shown)[0]>self.rect.w-12:
             shown=shown[1:]
         text=self.font_obj.render(shown,True,WIDGET_BLACK)
-        surface.blit(text,(self.rect.x+5,self.rect.y+4))
+        tr=text.get_rect(midleft=(self.rect.x+5,self.rect.centery))
+        surface.blit(text,tr)
         if self.focused and pygame.time.get_ticks()%800<400:
             x=self.rect.x+5+self.font_obj.size(shown)[0]
             pygame.draw.line(surface,WIDGET_BLACK,
-                             (x,self.rect.y+3),(x,self.rect.bottom-4),2)
+                             (x,tr.top+1),(x,tr.bottom-1),2)
 
     def handle_event(self,event):
         if not (self.visible and self.sensitive):
@@ -264,7 +273,7 @@ class ListBox(Widget):
         self.on_activate=on_activate
         self.rect.w=340
         self.rect.h=220
-        self._row_height=self.font_obj.get_height()+4
+        self._row_height=self.font_obj.get_linesize()+4
 
     def set_entries(self,entries):
         self.entries=list(entries)
@@ -296,8 +305,9 @@ class ListBox(Widget):
                 color=(255,255,255)
             else:
                 color=WIDGET_BLACK
-            surface.blit(self.font_obj.render(entry,True,color),
-                         (self.rect.x+8,y+2))
+            text=self.font_obj.render(entry,True,color)
+            surface.blit(text,text.get_rect(midleft=(self.rect.x+8,
+                                                      row_rect.centery)))
             y+=self._row_height
 
     def _row_at(self,pos):
@@ -412,7 +422,7 @@ class MenuBar(Widget):
         self._build(items)
         self.open_item=None
         self.max_menu_height=None   # set by the owner window
-        self.rect.h=self.font_obj.get_height()+8
+        self.rect.h=self.font_obj.get_linesize()+8
         self.rect.w=max(self.font_obj.size(i.label)[0]+24 for i in self._top)
 
     def _attach(self,item,depth):
@@ -478,7 +488,7 @@ class MenuBar(Widget):
             return 9
         if item.kind=="columnbreak":
             return 0
-        return self.font_obj.get_height()+8
+        return self.font_obj.get_linesize()+8
 
     # The dropdown is split into side-by-side columns when it would be
     # taller than the window (the Settings menu holds 28 rows).  A
@@ -558,13 +568,17 @@ class MenuBar(Widget):
                 if child.kind=="separator":
                     pygame.draw.line(surface,(160,160,160),
                                      (x+2,y+4),(x+colw-2,y+4))
+                elif child.kind=="columnbreak":
+                    pass
                 elif child.kind=="branch":
                     text=self.font_obj.render(child.label,True,(100,100,100))
-                    surface.blit(text,(x+6+14*child.indent,y+4))
+                    surface.blit(text,text.get_rect(
+                        midleft=(x+6+14*child.indent,y+h//2)))
                 else:
                     color=WIDGET_GRAY if not child.sensitive else WIDGET_BLACK
                     text=self.font_obj.render(child.label,True,color)
-                    surface.blit(text,(x+20+14*child.indent,y+4))
+                    surface.blit(text,text.get_rect(
+                        midleft=(x+20+14*child.indent,y+h//2)))
                     center=(x+10,y+h//2)
                     if child.kind=="radio":
                         pygame.draw.circle(surface,color,center,6,1)
@@ -583,7 +597,8 @@ class MenuBar(Widget):
                     name=accel_name(child.accel)
                     if name:
                         hint=self.font_obj.render(name,True,(170,170,170))
-                        surface.blit(hint,(x+colw-hint.get_width()-8,y+5))
+                        surface.blit(hint,hint.get_rect(
+                            midright=(x+colw-8,y+h//2)))
                 y+=h
             x+=colw+8
 
@@ -699,9 +714,18 @@ class Dialog:
         self.buttons.append(b)
         return b
 
+    def title_height(self):
+        """Height of the title strip.  draw() and every draw_content()
+        offset their body below it, so the number lives here once."""
+        return self.font_obj.get_height()+8
+
     def content_height(self,width):
-        """Override: height needed by the dialog body for a box of the
-        given inner width."""
+        """Override: height needed by the dialog body when drawn into
+        a box of the given width -- the same box draw_content() will
+        receive.  It must mirror draw_content() exactly and derive the
+        vertical layout from font metrics (get_linesize()), so the
+        dialog is sized to what it draws and text cannot run into the
+        button row."""
         return 0
 
     def draw_content(self,surface,box):
@@ -709,13 +733,17 @@ class Dialog:
 
     def layout(self,screen_size):
         self.rect.w=min(self.rect.w,screen_size[0]-16)
-        title_h=self.font_obj.get_height()+8
-        self.rect.h=title_h+self.content_height(self.rect.w-32)+\
+        title_h=self.title_height()
+        self.rect.h=title_h+self.content_height(self.rect.w)+\
                     self._button_height()+12
         self.rect.h=min(self.rect.h,screen_size[1]-16)
         self.rect.topleft=(max(4,(screen_size[0]-self.rect.w)//2),
                            max(4,(screen_size[1]-self.rect.h)//2))
-        y=self.rect.bottom-self._button_height()-6
+# the button band occupies the bottom _button_height() pixels (the
+# +10 in _button_height splits into a 4 px top and a 6 px bottom
+# margin): aligning the buttons by their bottoms would let the row
+# eat button-height pixels of the content area above
+        y=self.rect.bottom-6
         x=self.rect.right-8
         for b in reversed(self.buttons):
             b.rect.bottomright=(x,y)
@@ -736,7 +764,7 @@ class Dialog:
         pygame.draw.rect(surface,WIDGET_DARK,box,1)
         pygame.draw.line(surface,WIDGET_LIGHT,box.topleft,(box.right-1,box.top))
         pygame.draw.line(surface,WIDGET_LIGHT,box.topleft,(box.left,box.bottom-1))
-        title_rect=pygame.Rect(box.x,box.y,box.w,self.font_obj.get_height()+8)
+        title_rect=pygame.Rect(box.x,box.y,box.w,self.title_height())
         pygame.draw.rect(surface,TITLE_BG,title_rect)
         title=self.font_obj.render(self.title,True,(255,255,255))
         surface.blit(title,title.get_rect(midleft=(box.x+8,title_rect.centery)))

@@ -51,8 +51,9 @@ class StatisticsDialog:
               [self.font_obj.size("%s  Solved: %s / Total: %s" %
                (t,s['Solved'],s['Total']))[0] for t,s in rows]+[220])+40
         w=min(w,screen[0]-16)
-        h=self.title_font.get_height()+len(rows)* \
-              (self.font_obj.get_height()+10)+self.close_button.rect.h+40
+        row_h=self.font_obj.get_linesize()+10
+        h=(10+self.title_font.get_linesize()+8+
+           len(rows)*row_h+self.close_button.rect.h+16)
         h=min(h,screen[1]-16)
         self.rect=pygame.Rect(max(4,(screen[0]-w)//2),max(4,(screen[1]-h)//2),
                               w,h)
@@ -99,8 +100,11 @@ class StatisticsDialog:
         pygame.draw.line(surface,widgets.WIDGET_LIGHT,self.rect.topleft,
                          (self.rect.left,self.rect.bottom-1))
         title=self.title_font.render("Statistics",True,widgets.WIDGET_BLACK)
-        surface.blit(title,(self.rect.x+12,self.rect.y+10))
-        y=self.rect.y+16+self.title_font.get_height()
+        surface.blit(title,title.get_rect(
+            midleft=(self.rect.x+12,
+                     self.rect.y+10+self.title_font.get_linesize()//2)))
+        row_h=self.font_obj.get_linesize()+10
+        y=self.rect.y+10+self.title_font.get_linesize()+8
         if self.statistics:
             for type,stats in (("Intermediate",self.statistics["Intermediate"]),
                                ("Advanced",self.statistics["Advanced"]),
@@ -109,8 +113,9 @@ class StatisticsDialog:
                     "%s  Solved: %s / Total: %s" %
                     (type,stats['Solved'],stats['Total']),
                     True,widgets.WIDGET_BLACK)
-                surface.blit(text,(self.rect.x+24,y))
-                y+=self.font_obj.get_height()+10
+                surface.blit(text,text.get_rect(midleft=(self.rect.x+24,
+                                                          y+row_h//2)))
+                y+=row_h
         self.close_button.draw(surface)
 
     def handle_event(self,event):

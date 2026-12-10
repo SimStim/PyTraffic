@@ -608,6 +608,53 @@ fresh level first — the test boots with the real user config, so a
 saved game made the checks stateful across runs.
 
 
+### Dialog text ran into the button row
+
+The play-testing backlog item ("text not perfectly centred, a few
+pixels below a button") turned out to be three independent defects
+stacking.
+
+pygame 2 renders every string into a surface of its own bounding box:
+`get_linesize()` tall, while `get_height()` (ascent+descent) and
+`size()[1]` (per-string) are smaller.  The manual arithmetic —
+`box.centerx-font.size(line)[0]//2`, rows drawn at `get_height()`
+pitch, widget heights from `size(label)[1]` — therefore sat text
+~1 px low, let successive drawn lines overlap by the internal leading
+(the About body stacked 15 wrapped lines at 20 px pitch for 21 px-tall
+surfaces), and made widget heights depend on the label's glyphs.
+Text is now positioned exclusively through rendered-rect anchors
+(`get_rect(midtop=/topleft=/midleft=/midright=/center=...)`; note
+`midtop` anchors (centerx, top), `midleft` anchors (left, centery)),
+stacked lines advance by `get_linesize()`, and widget geometry derives
+from font metrics (`Button`/`CheckButton`/`Entry`/`ListBox`, the menu
+rows, the statistics rows).
+
+Independently, `widgets.Dialog.layout()` aligned the buttons' bottoms
+to `rect.bottom-_button_height()-6`, so the button row ate
+button-height pixels of exactly the area `content_height()` had
+promised (every dialog's body had ~30 px less than budgeted).
+
+And the About dialog's `content_height()` budgeted a fixed 90 px for
+the logo+version block, which draws ~114 px at scale 2 — so its last
+wrapped line was drawn 25 px into the Close button; that was the
+visible symptom the backlog item described.  `layout()` now reserves
+the button band as a whole (bottoms at `rect.bottom-6`) and passes the
+box width to `content_height()` — the same box `draw_content()` will
+see — so bodies can mirror their drawing exactly: About computes its
+height from a shared `_about_lines()` helper (same wrap width, same
+pitches), MessageBox/MusicChooser from the same wrap widths and font
+pitches their `draw_content()` uses.  A message shorter than its icon
+is centred against it, as the gtk message dialog did.
+
+Regression coverage in `tests/smoke_test.py`: a blit-recording
+`pygame.Surface` subclass asserts for the About dialog, message
+boxes, the music chooser and the statistics panel that no drawn rect
+reaches the button row, that the About lines sit exactly on the
+dialog's centre axis and stack by `get_linesize()` (the empty wrapped
+lines of the real glade text included), and that message-box lines
+left-align clear of the status icon.
+
+
 ## Level system (for reference / Kotlin rewrite)
 
 `ttraffic.levels` (152 KB, dated 2005) is a **precomputed database,

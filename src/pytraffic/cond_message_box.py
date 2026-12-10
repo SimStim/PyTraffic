@@ -56,8 +56,11 @@ class MessageBox(widgets.Dialog):
 
     def content_height(self,width):
         lines=self._wrap(width-88)
-        text_h=len(lines)*self.font_obj.get_height()
-        return max(text_h+26,self._icon_size()+26)
+# mirrors draw_content(): 12 px top pad, the taller of text block and
+# icon, 6 px bottom pad (layout() adds the button band and a 12 px
+# separator below)
+        return 12+max(len(lines)*self.font_obj.get_linesize(),
+                      self._icon_size())+6
 
     def _on_button(self,button):
         # index of the pressed button; the first button is the
@@ -66,17 +69,22 @@ class MessageBox(widgets.Dialog):
         self.close(index)
 
     def draw_content(self,surface,box):
-        title_h=self.font_obj.get_height()+8
-        y=box.y+title_h+12
+        y=box.y+self.title_height()+12
         icon=self._icon_surface()
         x=box.x+24
+        lines=self._wrap(box.w-88)
         if icon is not None:
             surface.blit(icon,(x,y))
             x+=icon.get_width()+16
-        for line in self._wrap(box.w-88):
+        # a short message is centred against the icon, as the gtk
+        # message dialog did
+        text_h=len(lines)*self.font_obj.get_linesize()
+        if icon is not None and text_h<icon.get_height():
+            y+=(icon.get_height()-text_h)//2
+        for line in lines:
             text=self.font_obj.render(line,True,widgets.WIDGET_BLACK)
-            surface.blit(text,(x,y))
-            y+=self.font_obj.get_height()+2
+            surface.blit(text,text.get_rect(topleft=(x,y)))
+            y+=self.font_obj.get_linesize()
 
     def _icon_surface(self):
         size=32
