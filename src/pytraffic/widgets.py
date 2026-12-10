@@ -72,7 +72,10 @@ def set_font_scale(scale):
     _fonts.clear()
 
 def wrap_text(text,font_obj,maxwidth):
-    """Word-wrap text to a given pixel width. Returns a list of lines."""
+    """Word-wrap text to a given pixel width. Returns a list of lines.
+    A single word wider than maxwidth (a long URL or path) is
+    hard-broken at the pixel that fits, so it can never overflow the
+    widget it is drawn into."""
     lines=[]
     for raw in text.split("\n"):
         if not raw:
@@ -80,6 +83,24 @@ def wrap_text(text,font_obj,maxwidth):
             continue
         current=""
         for word in raw.split(" "):
+            if word and font_obj.size(word)[0]>maxwidth:
+# unbreakable word: flush the pending line, then slice the word into
+# maxwidth-sized chunks (binary search for the longest fitting prefix)
+                if current:
+                    lines.append(current)
+                    current=""
+                while font_obj.size(word)[0]>maxwidth:
+                    lo,hi=1,len(word)
+                    while lo<hi:
+                        mid=(lo+hi+1)//2
+                        if font_obj.size(word[:mid])[0]<=maxwidth:
+                            lo=mid
+                        else:
+                            hi=mid-1
+                    lines.append(word[:lo])
+                    word=word[lo:]
+                current=word
+                continue
             candidate=word if not current else current+" "+word
             if font_obj.size(candidate)[0]<=maxwidth or not current:
                 current=candidate

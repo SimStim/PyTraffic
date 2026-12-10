@@ -357,6 +357,7 @@ def test_game():
     # lines must sit exactly on the dialog axis, and left-aligned
     # lines must clear the status icon
     import pytraffic.cond_message_box as CondMessageBox
+    from pytraffic import music_chooser as MusicChooser
     class SpySurface(pygame.Surface):
         def __init__(self,size):
             pygame.Surface.__init__(self,size)
@@ -386,6 +387,8 @@ def test_game():
           max(r.bottom for r in blits)<=button_top)
     check("about text is centred on the dialog axis",
           all(r.centerx==box.centerx for r in blits if r.width>0))
+    check("about text stays inside the dialog horizontally",
+          all(r.left>=box.left and r.right<=box.right for r in blits))
     # the body lines are drawn last (the button labels start at or
     # below button_top and are filtered out); empty wrapped lines
     # render as zero-size surfaces but still advance the stack by
@@ -419,11 +422,37 @@ def test_game():
         check("message box lines left-align clear of the icon",
               len({r.left for r in lines})==1 and
               not any(icons[0].colliderect(r) for r in lines))
+        check("message box fits its text inside its max width",
+              300<=box.width<=mbox.max_width and
+              all(r.width<=box.w-88 for r in lines) and
+              all(r.left>=box.left and r.right<=box.right for r in blits))
+
+    # wrap_text must hard-break unbreakable words: the About dialog's
+    # long URL used to be drawn 75 px outside the dialog box
+    url="http://alpha.uhasselt.be/Research/Algebra/Members/pytraffic/"
+    for width in (60,100,300,480):
+        parts=widgets.wrap_text(url,widgets.font(14),width)
+        check("wrap_text hard-breaks a long URL (w=%d)" % width,
+              len(parts)>=2 and
+              all(widgets.font(14).size(p)[0]<=width for p in parts) and
+              "".join(parts)==url)
 
     game.music_chooser.chosen_location.set_text("/tmp")
     box,button_top,blits=dialog_blits(game.music_chooser)
     check("music chooser content stays above the button row",
           bool(blits) and max(r.bottom for r in blits)<=button_top)
+    check("music chooser content stays inside the dialog horizontally",
+          all(r.left>=box.left and r.right<=box.right for r in blits))
+
+    # the browser's 380 px list used to hang 94 px outside its 300 px
+    # dialog frame
+    browser=MusicChooser.MusicBrowserDialog()
+    browser.select_filename(Misc.normalize_path(""))
+    box,button_top,blits=dialog_blits(browser)
+    lb=browser.listbox.rect
+    check("music browser list stays inside its dialog",
+          lb.left>=box.left and lb.right<=box.right and
+          lb.top>=box.y+browser.title_height() and lb.bottom<=button_top)
 
     game.statisticsdialog.visible=1
     game.statisticsdialog.layout(game.window.get_size())

@@ -44,6 +44,14 @@ class MessageBox(widgets.Dialog):
         self._lines_width=None
         for label in buttons:
             self.add_button(label,self._on_button)
+# size the box to the message, as the gtk message dialog auto-sized:
+# wide enough for the longest explicit line and the button row, up to
+# max_width (anything wider wraps; unbreakable words hard-break)
+        longest=max((self.font_obj.size(line)[0]
+                     for line in message.split("\n")),default=0)
+        row=sum(b.rect.w for b in self.buttons)+8*(len(self.buttons)-1)+24
+        self.rect.w=min(self.max_width,
+                        max(self.rect.w,longest+88,row))
 
     def _icon_size(self):
         return 32

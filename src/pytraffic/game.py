@@ -82,7 +82,15 @@ class AboutDialog(widgets.Dialog):
         except (pygame.error,OSError):
             self.logo=None
         self.add_button("Close",self._close)
-        self.rect.w=520
+# wide enough that the longest line (typically the website URL) fits
+# on one body line with the 40 px side margins; capped so the box
+# never dominates a small window -- layout() clamps to the screen and
+# wrap_text() hard-breaks whatever still does not fit
+        longest=max((self.small_font.size(line)[0]
+                     for key in ("copyright","comments","website","authors")
+                     for line in self.data.get(key,"").split("\n")),
+                    default=0)
+        self.rect.w=min(640,max(520,longest+44))
 
     def _close(self,button):
         self.close(True)
@@ -525,6 +533,11 @@ files.
     def clock(self,*args):
         if self.music_server.get_status()==MusicServer.FREE:
             self.time_label.set_anchor('e')
+# both branches were already identical in the imported 2005 source
+# ("%H:%M" twice); the on-toggle looks like vestigial scaffolding,
+# perhaps for a blinking separator that was never finished.  Kept
+# verbatim -- set_text() only re-renders on a change, so it costs
+# nothing but a per-second timer tick.
             if self.on:
                 format="%H:%M"
             else:

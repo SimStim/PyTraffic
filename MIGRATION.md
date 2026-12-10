@@ -655,6 +655,53 @@ lines of the real glade text included), and that message-box lines
 left-align clear of the status icon.
 
 
+### Words wider than the wrap width, dialogs narrower than their content
+
+Follow-up on the text-layout round, prompted by the About dialog's
+website URL being cut off horizontally.  `wrap_text()` only ever
+broke at spaces, so a single word wider than the wrap width — that
+URL, 584 px against a 480 px wrap — was drawn as one line sticking
+out of the dialog (75 px outside the box on the left).  `wrap_text()`
+now hard-breaks such a word at the pixel that fits (binary search for
+the longest fitting prefix), which also covers long file paths in
+message boxes.
+
+The same review measured every dialog's content against its box:
+`MessageBox.max_width=440` was stored but never used (every box was
+the stock 300 px wide, wrapping long messages into narrow tall
+columns); the MusicChooser hint line overflowed its frame by 9 px,
+and the browser's 380 px list hung 94 px outside its 300 px dialog
+frame.  Dialogs now size to their content: the message box takes
+`max(longest explicit line + 88, button row + 24)`, capped at
+`max_width`; the About dialog grows to `longest line + 44`, capped at
+640 px (the URL fits on one line again); MusicChooser and
+MusicBrowserDialog reserve the width their hint line / list box need.
+`Dialog.layout()` still clamps to the screen, and whatever then does
+not fit wraps or hard-breaks.
+
+Regression coverage in `tests/smoke_test.py`: horizontal content-fit
+asserts for the About dialog, message boxes and the music chooser,
+the list-inside-dialog invariant for the browser, and `wrap_text`
+hard-break round trips at four widths.
+
+
+### Known remaining edge cases (deliberately unfixed)
+
+Recorded for whoever forks the project; none affects a normal
+session on a desktop-sized window:
+
+- a dialog opened on a window smaller than its content is clamped to
+  the screen (16 px margin) and its body can run under the button
+  band — the board-derived window minimum size does not account for
+  open dialogs;
+- `Dialog.draw()` allocates the full-screen dim overlay on every
+  frame while a modal is open (could be cached per window size);
+- `CheckButton(" Cache extensions")` uses a leading space as a label
+  alignment hack;
+- message boxes cap at `max_width`=440 px, so a very long message
+  becomes a taller box rather than a wider one.
+
+
 ## Level system (for reference / Kotlin rewrite)
 
 `ttraffic.levels` (152 KB, dated 2005) is a **precomputed database,

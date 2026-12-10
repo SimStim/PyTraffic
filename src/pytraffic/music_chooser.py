@@ -41,6 +41,8 @@ class MusicBrowserDialog(widgets.Dialog):
         self.add_button("Cancel",self._cancel)
         self.add_button("Select",self._select)
         self.path=None
+# the dialog must be at least as wide as its list plus the side margins
+        self.rect.w=self.listbox.rect.w+28
 
     def select_filename(self,path):
         path=os.path.abspath(path)
@@ -121,7 +123,9 @@ class MusicChooser(widgets.Dialog):
         self.add_button("OK",self._ok)
         self.add_button("Default",self._default)
         self.add_button("Browse",self._browse)
-        self.rect.w=440
+# wide enough for the hint line (its text sits 14 px from each side)
+        self.rect.w=max(440,self.small_font.size(
+            "Select either a single file or a single directory.")[0]+28)
         self.browser=MusicBrowserDialog()
 
     def run(self):
