@@ -969,6 +969,13 @@ PyTraffic reported: """+ShowHTML.last_error(),
 
     def run_modal(self,widget):
         self.modal_stack.append(widget)
+# a freshly opened dialog must be painted immediately: the click that
+# opened it is consumed before the outer handler sets dirty, and the
+# idle loop skips unpainted redraws -- without this the first paint
+# waited for the next unrelated dirty event (the 1-second clock tick),
+# which showed up as a random delay of up to a second before the
+# "abandon the current level?" dialog
+        self.dirty=1
         try:
             while widget.active and self.running:
                 self.pump()

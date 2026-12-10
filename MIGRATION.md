@@ -1012,6 +1012,31 @@ cell is orange with "Solved: <best>"; a reset keeps it orange; a clean
 re-solve turns it green.
 
 
+### Post-release: the random delay before the "abandon level?" dialog
+
+Fourth post-release report: clicking New sometimes took 1+ seconds
+before the "Do you want to abandon the current level?" dialog
+appeared — randomly, with no findable pattern.
+
+Instrumentation (timer-callback, wait and pump timings plus a
+click→first-paint probe) found the mechanism: the click that opens a
+dialog is consumed *inside* the menu's event dispatch, so
+`Game.run_modal` starts its loop **before the outer handler sets
+`dirty`** — and the idle loop skips unpainted redraws
+(`redraw()` early-returns when nothing is dirty).  The dialog's first
+paint therefore waited for the next unrelated dirty event, which was
+the **1-second clock tick** (`clock()` sets `dirty` every second) — a
+uniform-random 0–1 second delay depending on where in the clock's
+cycle the click landed.  Measured: 899 ms click→first-paint before
+the fix, ~104 ms after, across 12 trials.
+
+`Game.run_modal` now sets `dirty=1` on entry — opening a modal *is* a
+screen change.  This fixes the open delay for every modal dialog
+(hint confirmations, message boxes, the music chooser), not just the
+New dialog.  Regression coverage in `tests/smoke_test.py`: opening a
+modal forces the repaint flag.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

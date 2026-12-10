@@ -621,6 +621,12 @@ def test_game():
     # repeatedly (in the M2 rewrite a closed dialog stayed closed, and
     # only a restart recovered -- the reported "cannot be opened
     # again" bug)
+    class _ClosedDialog:
+        active=False
+        result=None
+    game.dirty=0
+    game.run_modal(_ClosedDialog())
+    check("opening a modal forces a repaint",game.dirty==1)
     mc.show()
     check("music chooser reopens",mc.active)
     mc.handle_event(pygame.event.Event(pygame.KEYDOWN,
