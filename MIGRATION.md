@@ -881,6 +881,46 @@ modal stack handles it, as in GTK), but nothing an automated test can
 answer.
 
 
+### Icon scale, menu glyph spacing, sticky menus (from screenshots)
+
+Three findings from user screenshots:
+
+**The message-box icon was clipped.**  The status icon drew a fixed
+32 px circle but rendered its glyph with `widgets.font(24)` — which
+the `ui_font_scale` feature turns into a 48 px font whose rendered
+box is taller than the circle, and pygame clips blits to the
+destination surface: the glyph was chopped.  `_icon_size()` now
+scales with the font scale (at scale 2 the icon is 64 px), keeping
+the 2005 proportions exactly (the glyph stays `font(24)`, ≈0.53 of
+the icon at any scale); the body-text inset follows the icon via
+`_text_inset()` (also used by the dialog's content-driven width), so
+text still clears the wider icon.
+
+**Menu glyph/label spacing was inconsistent.**  In the dropdown, the
+label followed the row's indent (`x+20+14*indent`) while the
+radio/checkbox glyph stayed at the column edge (`x+10`) — a depth-2
+radio row showed a 32 px glyph-to-label gap against 18 px for a
+depth-1 check row.  The glyph now follows the indent, and every label
+sits a uniform 10 px after its glyph (plain items such as "Choose
+Music" align to the same label column; `_column_width` follows).
+A pixel-measuring smoke check renders the open Settings menu and
+asserts the glyph-to-label distance is identical for a depth-1 check
+row and a depth-2 radio row.
+
+**Menus stay open after activating radio/check items.**  GTK closes a
+menu on activation; for this game's toggling menus the review asked
+for stickier behaviour: the user sees the check mark move and can
+toggle several settings (sound and music, difficulty and warnings)
+without reopening the menu.  Plain action items (New, Choose Music,
+Show readme, …) still close the menu, as do clicks outside it and
+window focus loss.  Theme changes redraw live behind the open menu,
+which doubles as the requested visual feedback.
+
+Regression coverage in `tests/smoke_test.py` (74 checks): icon size
+and glyph fit at the current font scale, the uniform glyph/label gap
+by pixel measurement, check/radio keep-open and action-item close.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

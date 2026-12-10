@@ -53,10 +53,19 @@ class MessageBox(widgets.Dialog):
                      for line in message.split("\n")),default=0)
         row=sum(b.rect.w for b in self.buttons)+8*(len(self.buttons)-1)+24
         self.rect.w=min(self.max_width,
-                        max(self.rect.w,longest+88,row))
+                        max(self.rect.w,longest+self._text_inset(),row))
 
     def _icon_size(self):
-        return 32
+# scales with the UI text scale: at the 2005 scale 1 the 32 px icon
+# sat next to 15 pt text, and the glyph rendered inside it; at a
+# larger font scale the glyph grew out of the fixed circle and was
+# clipped by it
+        return int(32*widgets.font_scale)
+
+    def _text_inset(self):
+# the body text starts after the left margin, the icon and a gap, and
+# keeps a right margin
+        return 24+self._icon_size()+32
 
     def _wrap(self,width):
         if self._lines is None or self._lines_width!=width:
@@ -65,7 +74,7 @@ class MessageBox(widgets.Dialog):
         return self._lines
 
     def content_height(self,width):
-        lines=self._wrap(width-88)
+        lines=self._wrap(width-self._text_inset())
 # mirrors draw_content(): 12 px top pad, the taller of text block and
 # icon, 6 px bottom pad (layout() adds the button band and a 12 px
 # separator below)
@@ -82,7 +91,7 @@ class MessageBox(widgets.Dialog):
         y=box.y+self.title_height()+12
         icon=self._icon_surface()
         x=box.x+24
-        lines=self._wrap(box.w-88)
+        lines=self._wrap(box.w-self._text_inset())
         if icon is not None:
             surface.blit(icon,(x,y))
             x+=icon.get_width()+16
@@ -97,7 +106,7 @@ class MessageBox(widgets.Dialog):
             y+=self.font_obj.get_linesize()
 
     def _icon_surface(self):
-        size=32
+        size=self._icon_size()
         s=pygame.Surface((size,size),pygame.SRCALPHA)
         if self.kind==INFO:
             color=(60,60,200)

@@ -355,6 +355,72 @@ def test_game():
           "Sound" in labels1 and "Music" in labels1 and
           "Default" in labels1)
 
+    # the radio/checkbox glyph must keep a uniform gap to its label in
+    # every row, whatever the row's indent (the glyph used to stay at
+    # the column edge while the label followed the indent, so deeper
+    # rows showed a much wider gap)
+    def glyph_label_delta(label):
+        game.menubar.open_item=game.menubar.get_item('/Settings')
+        game.dirty=1; game.redraw()
+        mrect=game.menubar.menu_rect()
+        x=mrect.x+2
+        result=None
+        for col in game.menubar._columns():
+            colw=game.menubar._column_width(col)
+            y=mrect.y+3
+            for child in col:
+                h=game.menubar._row_height(child)
+                if child.label==label:
+                    band=game.window.subsurface(
+                        (x,y+1,colw-4,max(1,h-2)))
+                    glyph_left=None; text_left=None
+                    for px in range(band.get_width()):
+                        dark=sum(1 for py in range(band.get_height())
+                                 if sum(band.get_at((px,py))[:3])<384)
+                        if dark==0:
+                            continue
+                        if glyph_left is None:
+                            glyph_left=px
+                        if px>=glyph_left+14 and dark>=4:
+                            text_left=px
+                            break
+                    if glyph_left is not None and text_left is not None:
+                        result=text_left-glyph_left
+                y+=h
+            x+=colw+8
+        game.menubar.open_item=None
+        return result
+    d_check=glyph_label_delta("Warnings")   # check box, indent 1
+    d_radio=glyph_label_delta("Blocks")     # radio button, indent 2
+    check("radio/check glyph spacing is uniform",
+          d_check is not None and d_radio is not None and
+          abs(d_check-d_radio)<=1,
+          "(%s px vs %s px)" % (d_check,d_radio))
+
+    # radio and check items keep the menu open after a click (the user
+    # sees the check mark move and can toggle several settings); plain
+    # action items close it
+    game.menubar.open_item=game.menubar.get_item('/Settings')
+    snd=game.menubar.get_item('/Settings/Music')
+    before=snd.get_active()
+    game.menubar._activate(snd)
+    check("toggling a check item keeps the menu open",
+          game.menubar.open_item is not None and
+          snd.get_active()!=before)
+    game.menubar._activate(snd)             # toggle back
+    theme_item=game.menubar.get_item('/Settings/Theme/'
+                                     +game.theme_engine.gettheme())
+    game.menubar._activate(theme_item)
+    check("clicking a radio item keeps the menu open",
+          game.menubar.open_item is not None and theme_item.get_active())
+    stats_item=game.menubar.get_item('/File/Statistics')
+    vis=game.statisticsdialog.visible
+    game.menubar._activate(stats_item)
+    check("activating an action item closes the menu",
+          game.menubar.open_item is None and
+          game.statisticsdialog.visible!=vis)
+    game.statisticsdialog.hide()
+
     # an open menu survives the pointer leaving the window (only a
     # drag in progress is released)
     game.menubar.open_item=game.menubar.get_item('/File')
@@ -450,7 +516,9 @@ def test_game():
                     "issues it is often not possible to play mp3 files."):
         mbox=CondMessageBox.MessageBox(message,buttons=("OK","Cancel"))
         box,button_top,blits=dialog_blits(mbox)
-        icons=[r for r in blits if r.width==32 and r.height==32]
+        icon_size=mbox._icon_size()
+        icons=[r for r in blits
+               if r.width==icon_size and r.height==icon_size]
         lines=[r for r in blits
                if r.height==mbox.font_obj.get_linesize() and r.width>0]
         check("message box text stays above the button row (%d lines)"
@@ -462,8 +530,19 @@ def test_game():
               not any(icons[0].colliderect(r) for r in lines))
         check("message box fits its text inside its max width",
               300<=box.width<=mbox.max_width and
-              all(r.width<=box.w-88 for r in lines) and
+              all(r.width<=box.w-mbox._text_inset() for r in lines) and
               all(r.left>=box.left and r.right<=box.right for r in blits))
+
+    # the status icon scales with the font scale (at the larger scale
+    # the glyph used to grow out of the fixed 32 px circle and was
+    # clipped by it)
+    icon=mbox._icon_surface()
+    check("message box icon scales with the font scale",
+          icon.get_width()==int(32*widgets.font_scale) and
+          widgets.font(24,bold=True).render("i",True,(0,0,0)).get_height()
+          <=icon.get_height(),
+          "(icon %d px at scale %.1f)" % (icon.get_width(),
+                                          widgets.font_scale))
 
     # Enter activates the default button, as the gtk dialogs did
     # (mirroring the has_default declarations in the glade files)
