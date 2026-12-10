@@ -12,6 +12,10 @@ license = "GPL-2.0-or-later"
 license-files = ["LICENSE"]
 authors = [
     { name = "Michel Van den Bergh", email = "michel.vandenbergh@uhasselt.be" },
+    { name = "Eduard Pech", email = "eduard.pech@logophilia.eu" },
+]
+maintainers = [
+    { name = "Eduard Pech", email = "eduard.pech@logophilia.eu" },
 ]
 keywords = ["rush-hour", "puzzle", "game", "pygame"]
 classifiers = [

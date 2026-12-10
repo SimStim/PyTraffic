@@ -8,7 +8,8 @@ other cars out of the way.
 PyTraffic comes with about 19.000 puzzles ranging from intermediate to
 expert.
 
-Originally written by Michel Van den Bergh (2001-2005), GPL v2+. This
+Originally written by Michel Van den Bergh (2001-2005), GPL v2+;
+modernized in 2026 by Eduard Pech — see [Credits](#credits). This
 tree is the modernized Python 3 codebase: pygame(-ce) UI, pure-Python
 hint solver and pygame.mixer sound. See [MIGRATION.md](MIGRATION.md)
 for what changed and [MILESTONES.md](MILESTONES.md) for the tracker.
@@ -76,3 +77,24 @@ overridden with the `PYTRAFFICBROWSER` environment variable.
 - The modernization history is documented in
   [PLAN.md](PLAN.md), [MIGRATION.md](MIGRATION.md) and
   [MILESTONES.md](MILESTONES.md).
+
+## Credits
+
+- **PyTraffic** was created by **Michel Van den Bergh**
+  (<michel.vandenbergh@uhasselt.be>) in 2001–2005 and released under
+  the GNU GPL. Thank you for the game, and for making it free
+  software.
+- The **Python 3 modernization** — this tree — was carried out in
+  2026 by **Eduard Pech**
+  (<eduard.pech@logophilia.eu>), who directed the work, made the
+  design decisions, reviewed and tested every step, and takes full
+  responsibility for the published code. He was — and remains — very
+  happy with the result ;-). The credit covers the modernization and
+  all subsequent updates.
+- The port was drafted in supervised agentic sessions with the AI
+  coding agent **GLM-5.3-Flash** (Z.ai), driven through
+  [OpenCode](https://opencode.ai). Future updates follow the same
+  pattern; agent-assisted commits carry a
+  `Co-Authored-By: GLM-5.3-Flash (Z.ai) <noreply@z.ai>` trailer.
+- License: GNU GPL, version 2 or any later version — the repository
+  ships the version 3 text; recipients may choose either.

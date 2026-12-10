@@ -926,6 +926,20 @@ and glyph fit at the current font scale, the uniform glyph/label gap
 by pixel measurement, check/radio keep-open and action-item close.
 
 
+### Provenance and credits
+
+The modernization was produced in an agentic workflow: an AI coding
+agent (GLM-5.3-Flash, by Z.ai, driven through the OpenCode harness)
+drafted the changes in supervised sessions; Eduard Pech directed the
+work, made the design decisions, reviewed and tested every step
+(headless smoke gates and play-testing) and takes responsibility for
+the published code.  The session-by-session account lives in
+MILESTONES.md.  The standing credit is in README.md (Credits) and the
+in-game readme.htm; future agent-assisted commits carry a
+`Co-Authored-By: GLM-5.3-Flash (Z.ai) <noreply@z.ai>` trailer, and
+this convention applies to all updates after the 2026 modernization.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal
