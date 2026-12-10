@@ -813,6 +813,28 @@ def test_game():
               shown and "shortest" not in shown[-1]
               and "by yourself" in shown[-1],
               "(%r)" % shown[-1][:60])
+        # the status cell keeps the colour earned by the latest solve
+        # and must not flip when the board is reset (the hint counter
+        # is zeroed by the reset, but the cell derives from its own
+        # marker)
+        check("the status cell shows the hinted solve in orange",
+              game.finished.bg==pygame.Color("orange") and
+              game.finished.get_text()==
+              "Solved: %d" % gs.solvedinnrofmoves)
+        game.arena.restart()
+        check("a reset keeps the solved cell state",
+              gs.solvedwithhints==1 and
+              game.finished.bg==pygame.Color("orange"))
+        for _ in range(1000):
+            if gs.redcarout():
+                break
+            i,r,c=gs.findbestmove()
+            game.arena.domove(i,r,c)
+            game.arena.carlist[i].move(r,c)
+        game.doredcarout()
+        check("a clean re-solve turns the status cell green",
+              gs.solvedwithhints==0 and
+              game.finished.bg==pygame.Color("green"))
     finally:
         gs.type=type_before
         CondMessageBox.showinfo=real_showinfo

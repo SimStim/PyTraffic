@@ -34,6 +34,7 @@ class GameState:
         config_db=PropertyBag.PropertyBag(configfile=np(Misc.default_config_db))
         config_db.load(all=True)
         self.ptversion=config_db["version"]
+        self.solvedwithhints=0   # did the latest solve use hints?
         self.statistics={}
         self.statistics['Trivial']={}
         self.statistics['Easy']={}
@@ -106,6 +107,7 @@ class GameState:
             self.dontinsert=0
         randomlevel=self.randomlevel(self.type,existing)
         self.hint=0
+        self.solvedwithhints=0
         self.history.reset()
         self.offset,self.bestyoucando,self.originalboard=randomlevel
         if self.offset==0:
@@ -193,6 +195,7 @@ class GameState:
         propertybag['type']=self.type
         propertybag['bestyoucando']=self.bestyoucando
         propertybag['hint']=self.hint
+        propertybag['solvedwithhints']=self.solvedwithhints
         propertybag['ptversion']=self.ptversion
         propertybag['solvedinnrofmoves']=self.solvedinnrofmoves
         propertybag['dontinsert']=self.dontinsert
@@ -203,6 +206,7 @@ class GameState:
         self.levelselector.default_bag(propertybag)
         propertybag['dontinsert']=0
         propertybag['hint']=0
+        propertybag['solvedwithhints']=0
         propertybag['offset']=0
         propertybag['originalboard']=None
         propertybag['bestyoucando']=0
@@ -221,6 +225,7 @@ class GameState:
         self.youvewon=propertybag['youvewon']
         self.bestyoucando=propertybag['bestyoucando']
         self.hint=propertybag['hint']
+        self.solvedwithhints=propertybag['solvedwithhints']
         self.type=propertybag['type']
         self.solvedinnrofmoves=propertybag['solvedinnrofmoves']
         self.dontinsert=propertybag['dontinsert']

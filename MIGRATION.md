@@ -989,6 +989,29 @@ the level is already won) → optimal replay ends with the "try to do
 it all by yourself" message instead of "shortest possible solution".
 
 
+### Post-release: the solved cell flipped colour on reset
+
+Third post-release report: after a hinted solve, pressing "First"
+turned the status cell green — "as if I had solved it without hints" —
+before the new solution was found.  The cell's colour derived from the
+**live hint counter** (`elif self.gamestate.hint:` in `updateGUI`),
+which the restart fix now zeroes.
+
+The colour earns its own memory instead: `GameState.solvedwithhints`
+is recorded at every solve event (in `doredcarout`, so re-solves
+update it too), persisted in the configuration, and `updateGUI` derives
+the cell's colour from that marker — green for a solve without hints,
+orange for one with hints.  The cell therefore changes state only when
+a solution is actually found, and survives a board reset unchanged (a
+fresh level resets it, and it shows "Unsolved" until the first solve
+anyway).  The hint counter itself keeps its restarted semantics: it
+drives the win message and the "Hint: N" display.
+
+Regression coverage in `tests/smoke_test.py`: after a hinted solve the
+cell is orange with "Solved: <best>"; a reset keeps it orange; a clean
+re-solve turns it green.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal

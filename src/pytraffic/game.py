@@ -669,6 +669,12 @@ PyTraffic reported: """+ShowHTML.last_error(),
 # re-solve after undoing and finding a better solution.  (The 2005
 # original wrapped the messages in the same guard as the scoring, so
 # a re-solve stayed silent.)
+#
+# The status cell keeps the colour earned by the LATEST solve (green
+# without hints, orange with): it is derived from this marker and not
+# from the live hint counter, because restart() zeroes the counter
+# and the cell must not change state until the next solution is found.
+        self.gamestate.solvedwithhints=self.gamestate.hint>0
         if self.demomode:
             self.gamestate.won()
         else:
@@ -769,7 +775,7 @@ PyTraffic reported: """+ShowHTML.last_error(),
         if not self.gamestate.youvewon:
             self.finished.set_text("Unsolved")
             self.finished.modify_bg("red")
-        elif self.gamestate.hint:
+        elif self.gamestate.solvedwithhints:
             self.finished.set_text("Solved: %d" % \
                             self.gamestate.solvedinnrofmoves)
             self.finished.modify_bg("Orange")
