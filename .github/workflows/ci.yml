@@ -8,7 +8,7 @@
 # package data resolved through importlib.resources) and once straight
 # from the source tree (PYTHONPATH=src).
 
-name: CI
+name: Headless CI smoke test
 
 # Run titles default to the commit message; pin it to something stable.
 run-name: Headless CI smoke test

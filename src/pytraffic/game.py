@@ -179,10 +179,12 @@ class Game:
             ("/Settings/Difficulty/_Expert",None,self.settype,4,
                                           "/Settings/Difficulty/Trivial"),
             ("/Settings/Dummy",None,None,0,"<Separator>"),
-            ("/Settings/_Warnings",None,self.setwarningsmode,0,"<CheckItem>"))\
+            ("/Settings/_Warnings",None,self.setwarningsmode,0,"<CheckItem>"),
+# the forced column break: difficulty + warnings stay in the left
+# column, the theme and sound/music options fill the right one
+            ("/Settings/Dummy",None,None,0,"<ColumnBreak>"))\
             + theme_menu +\
-            (("/Settings/Dummy",None,None,0,"<ColumnBreak>"),
-            ("/Settings/_Sound",None,self.setsound,0,"<CheckItem>"),
+            (("/Settings/_Sound",None,self.setsound,0,"<CheckItem>"),
             ("/Settings/_Music",None,self.setmusic,0,"<CheckItem>"),
              ("/Settings/_Choose Music",None,self.choosemusic,0,None))\
             + sound_menu +\

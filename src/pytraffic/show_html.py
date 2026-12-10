@@ -52,29 +52,13 @@ def program_present(program):
     else:
         return 0
 
-def showhtml_mozilla(file):
-    if os.system('mozilla -remote "ping()"')==0:
-        mozilla_running=1
-    else:
-        mozilla_running=0
-    if mozilla_running:
-        os.system('mozilla -remote \
-             "openfile('+os.path.abspath(np(file))+',new-window)"')
-    else:
-        url=sanitize_url('file://'+os.path.abspath(np(file)))
-        os.system('mozilla '+url+' &')
-
-def showhtml_firefox(file):
-    if os.system('firefox -remote "ping()"')==0:
-        firefox_running=1
-    else:
-        firefox_running=0
-    if firefox_running:
-        os.system('firefox -remote \
-              "openfile('+os.path.abspath(np(file))+',new-window)"')
-    else:
-        url=sanitize_url('file://'+os.path.abspath(np(file)))
-        os.system('firefox '+url+' &')
+# The 2005 original reused a running Netscape/Mozilla suite through
+# `mozilla -remote "ping()"` / `openfile(...)`.  That protocol is dead:
+# modern browsers do not know -remote, and distro wrapper scripts exit
+# 0 for it -- so the "running browser" test spuriously succeeded and
+# the browser was launched with NO document (it just showed its start
+# page).  Every browser now simply receives the file URL as an
+# argument, like the generic program branch below.
 
 def showhtml_program(program,file,terminal=0):
     program=sanitize(program)
@@ -124,10 +108,10 @@ on Cygwin. Sorry."
             showhtml=showhtml_dummy
     elif program_present('firefox'):
             print("Using firefox as browser")
-            showhtml=showhtml_firefox
+            showhtml=lambda file:showhtml_program('firefox',file)
     elif program_present('mozilla'):
             print("Using mozilla as browser")
-            showhtml=showhtml_mozilla
+            showhtml=lambda file:showhtml_program('mozilla',file)
     elif program_present('konqueror'):
             print("Using konqueror as browser")
             showhtml=lambda file:showhtml_program('konqueror',file)

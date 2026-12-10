@@ -308,14 +308,23 @@ def test_game():
     check("settings dropdown fits the window",
           menu_bottom<=game.window.get_height())
 
-    # ... and is split at the forced column break before "Sound"
+    # ... and is split at the forced column break: difficulty and
+    # warnings on the left, theme and sound/music on the right
     game.menubar.open_item=game.menubar.get_item('/Settings')
     columns=game.menubar._columns()
     game.menubar.open_item=None
-    check("settings dropdown has two columns, second starts with Sound",
+    check("settings dropdown has two columns, second starts with Theme",
           len(columns)==2 and
           len(columns[0])>0 and len(columns[1])>0 and
-          columns[1][0].label=="Sound")
+          columns[1][0].label=="Theme")
+    labels0=[c.label for c in columns[0]]
+    labels1=[c.label for c in columns[1]]
+    check("difficulty/warnings left, theme and sound right",
+          "Warnings" in labels0 and "Intermediate" in labels0 and
+          "Theme" not in labels0 and
+          all(t in labels1 for t in themes) and
+          "Sound" in labels1 and "Music" in labels1 and
+          "Default" in labels1)
 
     # an open menu survives the pointer leaving the window (only a
     # drag in progress is released)
@@ -529,6 +538,41 @@ def test_game():
     finally:
         gs.type=type_before
         CondMessageBox.showinfo=real_showinfo
+
+    # Help->Show readme and the sound doc must resolve to real files,
+    # and the browser must receive the file URL as an argument: the
+    # dead mozilla -remote protocol made the "running browser" test
+    # spuriously succeed (wrapper scripts exit 0), launching firefox
+    # with no document -- it just showed its start page
+    import pytraffic.show_html as ShowHTML
+    import tempfile
+    import time
+    for name in ("doc/readme.htm","doc/sound.htm"):
+        check("%s ships with the package" % name,
+              os.path.isfile(Misc.normalize_path(name)))
+    tmpdir=tempfile.mkdtemp(prefix="pytraffic-smoke-")
+    stub=os.path.join(tmpdir,"fake-browser")
+    argsfile=os.path.join(tmpdir,"args")
+    with open(stub,"w") as fh:
+        fh.write("#!/bin/sh\nprintf '%%s\\n' \"$@\" >> \"%s\"\n" % argsfile)
+    os.chmod(stub,0o755)
+    os.environ["PYTRAFFICBROWSER"]=stub
+    ShowHTML.init_showhtml()
+    for name in ("doc/readme.htm","doc/sound.htm"):
+        if os.path.exists(argsfile):
+            os.unlink(argsfile)
+        ShowHTML.showhtml(name)
+        for _ in range(40):     # the stub runs detached; poll briefly
+            if os.path.exists(argsfile):
+                break
+            time.sleep(0.05)
+        args=[l for l in open(argsfile).read().split("\n") if l] \
+             if os.path.exists(argsfile) else []
+        expected="file://"+os.path.abspath(Misc.normalize_path(name))
+        check("browser receives the %s file URL" % os.path.basename(name),
+              args==[expected])
+    os.environ["PYTRAFFICBROWSER"]="true"
+    ShowHTML.init_showhtml()
 
     # user config round-trips through the XDG location
     game.quit()

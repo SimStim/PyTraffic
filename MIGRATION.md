@@ -685,6 +685,37 @@ the list-inside-dialog invariant for the browser, and `wrap_text`
 hard-break round trips at four widths.
 
 
+### Settings column split corrected; the empty browser page
+
+Two review findings.
+
+The forced two-column split of the Settings dropdown had been placed
+before the "Sound" item, which left the six theme rows filling the
+entire left column.  Per review, the `<ColumnBreak>` now sits before
+the Theme branch: the left column holds Difficulty and Warnings, the
+right column all Theme options followed by Sound, Music, Choose Music
+and the Sound output group.
+
+Help → "Show readme" and Settings → Sound output → "What is this
+about?" opened the browser on its own *start page* — no document, no
+error.  Not a path problem (the `doc/*` files ship as package data
+and `normalize_path()` resolves them inside the package): the 2005
+code reused a running Netscape/Mozilla suite through
+`firefox -remote "ping()"` / `openfile(...)`.  Modern browsers do not
+know `-remote`, and the distro wrapper script exits 0 for it, so the
+ping spuriously succeeded and Firefox was launched with *no
+document*.  The `-remote` functions are deleted; firefox and mozilla
+now go through the generic `showhtml_program` like every other
+browser — they receive the `file://` URL as a plain argument.
+
+Regression coverage in `tests/smoke_test.py`: the dropdown's column
+labels are asserted per the review (Difficulty/Warnings left; every
+theme plus Sound/Music/Default right), the doc files are checked to
+ship with the package, and a stub browser records its argv —
+`showhtml()` must pass exactly the `file://` URL of readme.htm and
+sound.htm.
+
+
 ### Known remaining edge cases (deliberately unfixed)
 
 Recorded for whoever forks the project; none affects a normal
