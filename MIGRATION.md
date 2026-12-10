@@ -819,6 +819,25 @@ dialog; ESC still cancels; the music dialog's check boxes toggle on
 click and Enter in the focused entry confirms exactly once; the
 browser's list receives clicks and Enter activates Select.
 
+**Button order.** GNOME and KDE conventions differ, and the review
+resolved the difference in favour of the original author's placement:
+the GNOME HIG ("the cancel button appears first, before the
+affirmative button... on the left; assign the return key to activate
+the affirmative button; Esc activates cancel") versus Qt's
+`KdeLayout`, which KDE's platform theme selects — it renders
+`Yes | No` and `OK | Cancel` (affirmative left, Windows-style; see
+`qplatformdialoghelper.cpp`'s `buttonRoleLayouts` and
+`qkdetheme.cpp`).  The author's glade rows are
+`GtkButtonBox(END)` with children `[gtk-cancel, gtk-ok]` — GTK 2
+right-aligns that group preserving child order ("Cancel | OK",
+default rightmost), matching the GNOME HIG and GTK2's own
+documentation ("by default, GTK+ dialogs use the button order
+advocated by the GNOME HIG with the affirmative button at the far
+right, and the cancel button left of it").  `Dialog.layout` therefore
+places the default button at the far right, "Cancel" immediately left
+of it, and any remaining buttons further left in the order they were
+added (the music chooser reads "Default | Browse | Cancel | OK").
+
 
 ### Known remaining edge cases (deliberately unfixed)
 

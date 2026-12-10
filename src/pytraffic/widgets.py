@@ -784,7 +784,21 @@ class Dialog:
 # eat button-height pixels of the content area above
         y=self.rect.bottom-6
         x=self.rect.right-8
-        for b in reversed(self.buttons):
+# Button order: the GNOME HIG places the affirmative/default button at
+# the far right and "Cancel" immediately left of it, with remaining
+# buttons to the left -- which is exactly what the original author's
+# glade files declare (GtkButtonBox END rows: [gtk-cancel, gtk-ok]).
+# KDE/Qt differs (its KdeLayout puts the affirmative left); the review
+# resolved this in favour of the author's/GNOME placement.
+        if self.default_button is not None:
+            ordered=[b for b in self.buttons
+                     if b is not self.default_button and b.label!="Cancel"]
+            for b in self.buttons:
+                if b.label=="Cancel" or b is self.default_button:
+                    ordered.append(b)
+        else:
+            ordered=list(self.buttons)
+        for b in reversed(ordered):
             b.rect.bottomright=(x,y)
             x-=b.rect.w+8
 
