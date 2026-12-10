@@ -8,4 +8,4 @@
 # the package root through importlib.resources and all data files
 # ship inside the installed distribution (see pyproject.toml).
 
-__version__ = "2.5.4"
+__version__ = "2.5.4.post3+epsilon"
