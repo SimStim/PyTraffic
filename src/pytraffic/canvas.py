@@ -32,6 +32,7 @@
 ##   non-negative coordinates and sizes the canvas surface exactly,
 ## - cursors are pygame system cursors.
 
+import ast
 import pygame
 from . import affine_2d as Affine2D
 from . import theme_engine as ThemeEngine
@@ -554,12 +555,12 @@ class TestApp:
         themefind=ThemeEngine.ThemeEngine()
         themefind.settheme('DeLuxe3D')
         f=open(themefind.find_transform())
-        worldtoscreen=eval(f.read())
+        worldtoscreen=ast.literal_eval(f.read())
         f.close()
         image=pygame.image.load(\
             themefind.find_background('background'))
         f=open(themefind.find_background_basepoints(),"r")
-        bpx,bpy=eval(f.read())['background.png']
+        bpx,bpy=ast.literal_eval(f.read())['background.png']
         f.close()
         self.canvas.set_world_to_screen_transform(worldtoscreen)
         image_object=ScreenImageItem(image,bpx,bpy)
@@ -567,7 +568,7 @@ class TestApp:
         image_car2=pygame.image.load(\
             themefind.find_car_image(True,True,'3'))
         f=open(themefind.find_car_basepoints(),"r")
-        basepoints=eval(f.read())
+        basepoints=ast.literal_eval(f.read())
         bpx,bpy=basepoints['carHTN3.png']
         f.close()
         self.image_object_car2=ScreenImageItem(image_car2,bpx,bpy)

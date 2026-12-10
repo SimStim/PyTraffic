@@ -22,6 +22,7 @@
 
 
 import os
+import ast
 from . import image_cache as ImageCache
 from . import sound_cache as SoundCache
 from . import misc as Misc
@@ -70,14 +71,14 @@ class ArtWork:
         basepoints_path=self.theme_engine.find_background_basepoints()
         if os.path.exists(basepoints_path):
             f=open(basepoints_path,"r")
-            self.background_basepoints=eval(f.read())
+            self.background_basepoints=ast.literal_eval(f.read())
             f.close()
         else:
             self.background_basepoints=None
         basepoints_path=self.theme_engine.find_car_basepoints()
         if os.path.exists(basepoints_path):
             f=open(basepoints_path,"r")
-            self.car_basepoints=eval(f.read())
+            self.car_basepoints=ast.literal_eval(f.read())
             f.close()
         else:
             self.car_basepoints=None
@@ -86,7 +87,7 @@ class ArtWork:
         transform_path=self.theme_engine.find_transform()
         if os.path.exists(transform_path):
             f=open(transform_path,"r")
-            transform=eval(f.read())
+            transform=ast.literal_eval(f.read())
             f.close()
         else:
             transform=Affine2D.identity_affine
